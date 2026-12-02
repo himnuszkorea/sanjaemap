@@ -1,13 +1,14 @@
 # Session Summary
-최종 갱신: 2026-11-19 12:20 (노트북)
+최종 갱신: 2026-12-02 (사무실 PC)
 
 ## 1. 프로젝트 목적
-**산재맵** — 근로복지공단 산재보험 지정의료기관(공공데이터포털 CSV, 6,742곳, 2025-12-31 기준)·소음성 난청 청력 특진 의뢰기관 220곳·공단 소속기관 78곳을
+**산재맵** — 근로복지공단 산재보험 지정의료기관(공공데이터포털 CSV, 6,742곳, 2025-12-31 기준)·소음성 난청 청력 특진 의뢰기관 221곳·공단 소속기관 78곳을
 브이월드 지도에서 찾는 무료 정적 웹페이지. GitHub Pages 공개 https://himnuszkorea.github.io/sanjaemap/ (public `himnuszkorea/sanjaemap`).
 
 ## 2. 현재 상태
 11-18 휴대폰 첫 화면 개편(목적 버튼·지도/목록 탭·「산재 처음이세요?」) + 재활인증 202곳 표시 + **산재 지정약국 25,203곳** 게시 완료 — 현재 판 **20261118e**(c045c1b).
 11-19 게시 전 점검 두 겹(`tools/check.py` 정적 · `tools/browser-check.js` 브라우저) 신설 — 현재 판 정적·375px·1280px 모두 통과. 작업 트리 깨끗(b2d3999).
+12-02 공단 소속기관 주소 현행화(부산지역본부·부산특고센터 이전 등 4곳) — 현재 판 **20261202a**(a92dcfe), 특진 지도(Vercel)도 같은 날 재배포.
 남은 것은 쿠키 없는 방문 통계(사용자가 서비스 선택·가입)와 검색 노출 관찰.
 
 ## 3. 완료된 작업
@@ -19,6 +20,8 @@
 - [11-18] 전화번호 하이픈(d4cc3c3, `build_extra.py` `fmt_tel`) — 걸 수 없는 값(0 채움·자리 모자람) 437건은 빈칸(「자료 없음」) · 내선 표시(`-2`) 2건은 원문
 - [11-18] 토글 위치(c045c1b): 휴대폰 지도 탭은 `aside` 전체를 숨겨 약국 토글이 안 보였다 → `.ext-row` 를 `#quick`(두 탭 공통)으로 옮김
 - [11-19] **게시 전 점검**(4838cf6): `check.py`(판 번호 4곳·자료 행/좌표·「N곳」 대 자료 건수·slug/sitemap·확인 태그·비공식 문구·루트 넘김 금지·키 섞임·`node --check`) + `browser-check.js`(휴대폰 탭별 배치·창 높이·약국 팝업 폭·`?id=` 팝업·넘침) — 11-18 토글 버그처럼 게시 뒤에야 알던 것을 막으려고. 일부러 깨 4건·토글 숨김 재현을 잡는 것 확인 · `.gitignore` 에 `.playwright-mcp/`
+- [11월 말] 청력검사 전문 전주삼성이비인후과 특진 레이어 추가(bb0e6fc, 221곳·98)
+- [12-02] **소속기관 주소 현행화**(a92dcfe, 본 저장소 d9d50eb): 공단 홈페이지 재수집 → 부산지역본부 동래구 충렬대로 212 보인빌딩 이전 · 서울지역본부 22·23층(9층 철수) · 경남질판위 건물명 디엠타워. 부산특고센터는 **사용자 확인**으로 부산진구 중앙대로 639, 8층(엠디엠빌딩)(홈페이지 게시판은 아직 옛 주소). 의료기관 행 불변 확인, 미리보기·공개본(Pages·Vercel) 모두 새 주소 확인
 
 ## 4. 미완료 작업
 - **쿠키 없는 방문 통계(11-18 제안 5)** — 진행: 없음 / 남은 것: 사용자가 서비스 고르고 가입(예: GoatCounter·Cloudflare Web Analytics) → `index.html` 에 스크립트 한 줄 + `#about` 에 「쿠키 없는 방문 집계」 한 줄
@@ -35,6 +38,7 @@
 - `tools/build_data.py` — CSV → `data/hospitals.json` · `tools/build_pages.py` — 시도 페이지 17 + `sitemap.xml`
 - `tools/build_extra.py` — API → `data/rehab.json`·`data/pharm.json`(+ `raw/api_*_<날짜>.json`), `fmt_tel`, `--no-geocode` 는 캐시만 · 키 `.env.local` `DATA_GO_KR_KEY`
 - `tools/geocode_cache.json` — 지오코딩 캐시(약국 포함, 커밋함)
+- 소속기관 원천: `C:\claudecode\gj-hearing-clinic-map\fetch_offices.py`(홈페이지 게시판 → `comwel_offices.json`, 손보정 `ADDR`) → 같은 폴더 `build_data.py`(엑셀 없이 = 소속기관만) → `data/clinics.json`. 이 PC 산재맵은 사본 `C:\claudecode\_tmp\claude-code\gj-hearing-clinic-map\data\clinics.json` 을 읽는다(`tools/build_data.py` 의 `HEARING`)
 - `C:\claudecode\himnuszkorea.github.io\index.html` — 루트 안내 화면·네이버/구글 확인 태그
 
 ## 6. 핵심 판단 및 결정사항
@@ -47,18 +51,22 @@
 - 휴대폰 지도는 탭 도입으로 한 손가락 / 탈락: 두 손가락 방식(탭 이전)
 - 겹침은 같은 좌표 표식 합치기 / 탈락: `disableClusteringAtZoom` 제거 · `?id=` 진입 땐 전국 fitBounds 생략
 - 게시 전 점검은 설치 없는 두 겹(파이썬 정적 + playwright MCP 로 Claude 가 돌리는 화면 점검, 11-19) / 탈락: npm Playwright·GitHub Actions(브라우저 150MB·화면 파일 셋뿐인 정적 사이트에 과함)
+- 소속기관 주소 기준은 공단 홈페이지 게시판, 단 사용자가 확인한 이전은 `fetch_offices.py` `ADDR` 에 손으로 적고 주석에 날짜·근거(12-02 부산특고센터) / 이유: 게시판 갱신이 늦다
 - 기관별 제보 링크 없음(10-22 사용자) · 검색어는 보이는 글에 1~3회(숨긴 키워드·전용 페이지·도메인 변경 탈락)
 
 ## 7. 해결되지 않은 문제
 - 증상: 구글 서치콘솔 `…/sanjaemap/` 속성 사이트맵 「가져올 수 없음」 / 재현: 10-18·10-21·10-27(`?v=1`) 제출 모두 / 확인: 게시본 200·`application/xml`·파싱 정상 / 페이지는 URL 검사 요청으로 색인돼 실해는 작다
 - 브이월드 지오코더가 대량 요청 중 `Remote end closed connection without response` 를 낸다 — 재실행하면 일부만 살아남(760 중 55). 남은 705곳은 주소 형식 문제로 보임
+- 증상: `tools/build_data.py raw/<csv> --no-geocode` 실행 시 `tools/geocode_cache.json` 이 655줄 줄고 `sitemap.xml` lastmod 가 바뀐다 / 재현: 12-02 / 처리: 둘 다 `git checkout --` 로 되돌리고 커밋 / 원인 미조사(캐시를 이번에 쓴 주소만으로 다시 쓰는 듯 — 확인 필요)
+- Vercel CLI 로그인 만료(12-02 `Missing authentication token`) → 사용자 셸에서 공단 망 CA 환경변수 붙여 `npx.cmd vercel@latest login` 후 해결. 다음에도 같으면 같은 방법
 
 ## 8. 다음 작업 순서
 1. 사용자가 방문 통계 서비스를 정하면 `index.html` `</body>` 앞에 스크립트 한 줄 넣고 `#about` 안내 한 줄 추가 → 판 올려(`?v=` 3곳 + `app.js` `VER`) 게시
 2. 실제 휴대폰에서 목적 버튼 → GPS 권한 창 → 거리순, 「링크 공유」만 확인(창 높이·약국 팝업 폭은 11-19 브라우저 점검 375px 통과)
 3. 구글 서치콘솔 「Sitemaps」·「페이지」·「실적」에서 「산재맵」·「산재지도」·「산재병원」 노출 관찰 — 하루 결과로 되돌리지 말 것
 4. (선택) `tools/build_extra.py` 에 주소 괄호·층 떼는 2차 지오코딩을 넣어 약국 705곳 재시도
-5. 2027-06-30 이후 새 CSV 갱신 + `build_extra.py` 재실행(약국·재활인증) — 숫자(6,742·220·78·25,203·203)는 `#about`·설명·루트에서 손으로 고친다
+5. 공단 홈페이지 게시판에 부산특고센터 새 주소가 올라오면 `fetch_offices.py` `ADDR` 의 해당 손보정 줄 삭제(그 전엔 유지)
+6. 2027-06-30 이후 새 CSV 갱신 + `build_extra.py` 재실행(약국·재활인증) — 숫자(6,742·221·78·25,203·203)는 `#about`·설명·루트에서 손으로 고친다
 
 ## 9. 주의사항
 - **주소 `himnuszkorea.github.io/sanjaemap` 와 시도 slug 를 바꾸지 말 것**(공모전 A02·A03 원고) · 하단 비공식 문구(`app.js` `$("foot")`) 삭제 금지
@@ -71,4 +79,6 @@
 - 웹 확인·검색은 **Aside 먼저**(사용자 지시) — 내장 브라우저는 localhost 미리보기만(루트 `.claude/launch.json` `sanjaemap`, 8765)
 - 원본 CSV 는 CP949 · 광주·전남은 「전남광주」 정제 주소 · 지오코더는 수백 건마다 502·연결 끊김(재시도)
 - 네이버 「웹 페이지 수집」은 전체 주소로 · 서치콘솔 URL 검사는 개요 화면 검색 아이콘으로
+- 소속기관 주소 갱신 순서(12-02): 특진지도 `fetch_offices.py` → `build_data.py` → `clinics.json` 을 `_tmp\claude-code\...` 사본으로 복사 → 여기 `tools/build_data.py raw/hospitals_20251231.csv --no-geocode` → 캐시·sitemap 되돌림 → 판 4곳 → `check.py` → 커밋·푸시 → 본 저장소 커밋·푸시 → 특진지도 `deploy.ps1`
+- 이 PC엔 `py` 없음 — `C:\Users\Comwel\AppData\Local\Programs\Python\Python312-nuget\tools\python.exe` + `PYTHONUTF8=1`. 미리보기는 루트 launch.json `산재맵-미리보기`(8782)
 - 사무실 PC 빌드엔 `.env.local`(브이월드 키 + `DATA_GO_KR_KEY`)과 특진 데이터 사본이 필요
