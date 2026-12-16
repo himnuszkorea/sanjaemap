@@ -45,6 +45,7 @@ header .brand{font-weight:700;text-decoration:none}
 h1{font-size:22px;margin:6px 0 8px;line-height:1.35}
 h2{font-size:17px;margin:28px 0 8px;scroll-margin-top:8px}
 p.lead{margin:0;color:var(--muted)}
+p.summary{margin:12px 0 0;padding:10px 12px;background:var(--panel);border-left:3px solid var(--gold);border-radius:6px;font-size:13.5px}
 a.map{display:inline-block;margin-top:10px;padding:8px 16px;border-radius:6px;background:var(--gold);color:#fff;font-weight:700;text-decoration:none}
 nav{margin:14px 0;font-size:13px}
 nav a{white-space:nowrap}
@@ -79,6 +80,28 @@ def page(sido, slug, full, rows, meta, kinds, hkinds):
     for r in rows:
         by_sgg[r["sgg"] or "(시·군·구 미상)"].append(r)
     sggs = sorted(by_sgg)
+    # 시도 고유 요약 문단 — 모두 이 시도의 실제 행에서 센다(17개 페이지가 서로 다른 숫자·문장을 갖게)
+    des_rows = [r for r in rows if r["desig"]]
+    sgg_des = Counter(r["sgg"] or "(시·군·구 미상)" for r in des_rows)
+    top_sgg = sorted(sgg_des.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    kc_des = Counter(r["kind"] for r in des_rows)
+    top_kinds = sorted(kc_des.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    if len(top_sgg) == 1:
+        sgg_summary = f"지정의료기관은 {escape(top_sgg[0][0])} 한 곳에 모여 있습니다"
+    else:
+        top_sgg_text = ", ".join(f"{escape(g)} {c:,}곳" for g, c in top_sgg)
+        sgg_summary = (f"지정의료기관은 {len(sgg_des):,}개 시·군·구에 있으며 "
+                       f"가장 많은 곳은 {top_sgg_text} 순입니다")
+    kind_summary = ", ".join(
+        f"{escape(kinds[i])} {c:,}곳({c * 100 / n_des:.1f}%)" for i, c in top_kinds) if n_des else ""
+    if n_hear == 0:
+        hear_summary = "이 지역에는 소음성 난청 특진 의뢰기관이 없습니다"
+    elif n_only:
+        hear_summary = f"소음성 난청 특진 의뢰기관은 {n_hear:,}곳(지정 목록 밖 {n_only:,}곳 포함)입니다"
+    else:
+        hear_summary = f"소음성 난청 특진 의뢰기관은 {n_hear:,}곳입니다"
+    summary = (f'<p class="summary">{escape(full)}에는 산재보험 지정의료기관이 모두 {n_des:,}곳 있습니다. '
+               f'{sgg_summary}. 종류(기관명 추정)로는 {kind_summary} 순이고, {hear_summary}.</p>')
     title = f"{sido} 산재병원·산재 지정의료기관 목록 {n_des:,}곳 | 산재맵(산재지도)"
     desc = (f"{full} 산재보험 지정의료기관 {n_des:,}곳(근로복지공단 자료, {asof} 기준)을 시·군·구별로 정리했습니다. "
             f"기관명·주소·전화번호와 소음성 난청 특진 여부를 확인하고 산재맵(산재지도)에서 가까운 산재병원을 찾으세요.")
@@ -110,6 +133,7 @@ def page(sido, slug, full, rows, meta, kinds, hkinds):
      시·군·구별로 정리한 목록입니다. 특진 의뢰기관은 {n_hear:,}곳{f"이고, 그중 {n_only:,}곳은 지정의료기관 목록에는 없어 따로 표시했습니다" if n_only else "입니다"}.
      지정·해지가 수시로 있으니 방문 전에 병원이나 근로복지공단(1588-0075)에 확인하세요.</p>
   <a class="map" href="../../?sido={escape(sido)}">산재맵 지도에서 {escape(sido)} 보기</a>
+  {summary}
 </header>
 <nav aria-label="시·군·구">시·군·구: """ + " · ".join(
         f'<a href="#{escape(g)}">{escape(g)}({len(by_sgg[g])})</a>' for g in sggs) + "</nav>"]

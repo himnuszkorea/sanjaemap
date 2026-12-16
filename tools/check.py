@@ -109,10 +109,20 @@ for sido, slug, _ in SIDO:
     if not ok(page.exists(), f"[주소] r/{slug}/index.html 없음"):
         continue
     n = sum(1 for r in desig if r[Fs] == sido)
-    ok(f"{n:,}곳" in read(page), f"[숫자] r/{slug} 에 「{n:,}곳」 없음 — py -3 tools/build_pages.py 다시 돌릴 것")
+    pg = read(page)
+    ok(f"{n:,}곳" in pg, f"[숫자] r/{slug} 에 「{n:,}곳」 없음 — py -3 tools/build_pages.py 다시 돌릴 것")
+    sm = re.search(r'<p class="summary">(.*?)</p>', pg, re.S)
+    ok(sm and f"{n:,}곳" in sm.group(1), f"[요약] r/{slug} 상단 고유 요약 문단이 없거나 「{n:,}곳」이 빠짐 — build_pages.py 다시 돌릴 것")
 locs = re.findall(r"<loc>([^<]+)</loc>", read(ROOT / "sitemap.xml"))
 want = [BASE] + [f"{BASE}r/{s}/" for _, s, _ in SIDO]
 ok(sorted(locs) == sorted(want), f"[주소] sitemap.xml 주소가 다름(있음 {len(locs)} · 기대 {len(want)})")
+
+# 고유 문단이 17개 페이지에서 서로 다른지 ─────────────────
+summaries = [re.search(r'<p class="summary">(.*?)</p>', read(ROOT / "r" / s / "index.html"), re.S)
+             for _, s, _ in SIDO if (ROOT / "r" / s / "index.html").exists()]
+sum_texts = [m.group(1) for m in summaries if m]
+ok(len(sum_texts) == len(SIDO) and len(set(sum_texts)) == len(SIDO),
+   f"[요약] 시도 페이지 고유 문단이 {len(set(sum_texts))}종(17개 모두 달라야 함)")
 
 # 5. 지울 수 없는 것 ──────────────────────────────────────
 ok(GOOGLE_TAG in index, "[태그] index.html 구글 확인 태그가 없음")
