@@ -103,9 +103,21 @@ def page(sido, slug, full, rows, meta, kinds, hkinds):
     summary = (f'<p class="summary">{escape(full)}에는 산재보험 지정의료기관이 모두 {n_des:,}곳 있습니다. '
                f'{sgg_summary}. 종류(기관명 추정)로는 {kind_summary} 순이고, {hear_summary}.</p>')
     title = f"{sido} 산재병원·산재 지정의료기관 목록 {n_des:,}곳 | 산재맵(산재지도)"
-    desc = (f"{full} 산재보험 지정의료기관 {n_des:,}곳(근로복지공단 자료, {asof} 기준)을 시·군·구별로 정리했습니다. "
-            f"기관명·주소·전화번호와 소음성 난청 특진 여부를 확인하고 산재맵(산재지도)에서 가까운 산재병원을 찾으세요.")
+    # 설명도 이 시도의 숫자로만 쓴다 — 17개 페이지가 같은 문장을 쓰지 않게(2026-12-18). 권장 길이(약 80~120자)에 맞춘다.
+    sgg_phrase = f"{len(sgg_des):,}개 시·군·구" if len(sgg_des) > 1 else "시·군·구"
+    hear_phrase = f"소음성 난청 특진 의뢰기관은 {n_hear:,}곳입니다" if n_hear else "소음성 난청 특진 의뢰기관은 없습니다"
+    desc = (f"{full} 산재보험 지정의료기관 {n_des:,}곳을 {sgg_phrase}별로 정리했습니다. "
+            f"가장 많은 곳은 {top_sgg[0][0]} {top_sgg[0][1]:,}곳이고, {hear_phrase}. "
+            f"근로복지공단 자료({asof}) 기준.")
     url = f"{BASE}r/{slug}/"
+    # BreadcrumbList — 화면의 「산재맵」 링크와 「다른 지역」 목록이 실제로 잇는 구조(홈 → 이 지역)
+    bc = json.dumps({
+        "@context": "https://schema.org", "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "산재맵", "item": BASE},
+            {"@type": "ListItem", "position": 2, "name": f"{full} 산재 지정의료기관", "item": url},
+        ],
+    }, ensure_ascii=False, separators=(",", ":"))
     out = [f"""<!doctype html>
 <html lang="ko">
 <head>
@@ -118,10 +130,20 @@ def page(sido, slug, full, rows, meta, kinds, hkinds):
 <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="산재맵">
+<meta property="og:locale" content="ko_KR">
 <meta property="og:title" content="{escape(title)}">
 <meta property="og:description" content="{escape(desc)}">
 <meta property="og:url" content="{url}">
 <meta property="og:image" content="{BASE}og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{escape(title)}">
+<meta name="twitter:description" content="{escape(desc)}">
+<meta name="twitter:image" content="{BASE}og-image.png">
+<script type="application/ld+json">
+{bc}
+</script>
 <style>{CSS}</style>
 </head>
 <body>

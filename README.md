@@ -42,7 +42,8 @@
 
 - `index.html` 머리: 제목·설명·키워드(산재맵 · 산재보험 의료기관 찾기 · 산재 특진 의료기관 지도 등), canonical, 공유 미리보기(Open Graph·Twitter, `og-image.png` 1200×630 — `tools/og_image.py` 로 만든다), 구조화 데이터(JSON-LD `WebApplication`), `favicon.svg`.
 - `sitemap.xml` — 프로젝트 사이트라 `robots.txt` 는 도메인 루트(`himnuszkorea.github.io/robots.txt`, 없음 = 전부 허용)에만 둘 수 있어 두지 않았다. 사이트맵은 검색엔진 도구에서 직접 제출한다.
-- 숫자(6,742곳·221곳)가 설명·공유 그림에 박혀 있다 — 자료를 갱신하면 같이 고친다.
+- 숫자(6,742곳·221곳)가 설명·공유 그림에 박혀 있다 — 자료를 갱신하면 같이 고친다. `tools/check.py` 가 루트 화면(`himnuszkorea.github.io/index.html`)까지 보고 두 숫자를 찾으므로, 자료를 갱신하면 루트 첫 화면도 같이 고친다.
+- 시도 페이지 `r/<slug>/`(2026-12-18): 제목·설명 말고도 페이지마다 다른 숫자를 넣는다 — 설명은 그 지역의 지정기관 수·시·군·구 수·가장 많은 시·군·구·특진 의뢰기관 수로만 쓴다(17개가 같은 문장이 되지 않게). canonical, 공유 미리보기(Open Graph·Twitter, `og:locale`), JSON-LD `BreadcrumbList`(산재맵 → 이 지역)도 함께 넣는다. 모두 `tools/build_pages.py` 가 만들므로 손으로 고치지 말고 생성기를 고쳐 다시 돌린다.
 
 ## 갱신 절차
 
