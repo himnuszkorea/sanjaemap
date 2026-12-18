@@ -179,7 +179,7 @@ def page(sido, slug, full, rows, meta, kinds, hkinds):
         (f"<strong>{k}</strong>" if s == slug else f'<a href="../{s}/">{k}</a>') for k, s, _ in SIDO) + "</nav>")
     out.append(f"""<footer>개인이 공공데이터로 만든 참고용 목록이며 근로복지공단 공식 서비스가 아닙니다 ·
 자료: 공공데이터포털 <a href="{SRC_URL}">근로복지공단 산재보험 지정의료기관 현황정보</a>({asof} 기준) ·
-종류는 원자료에 없어 기관명으로 추정했습니다 · <a href="../../">산재맵 지도</a> · <a href="../../../policy-calc-2027/">2027 제도 계산기</a></footer>
+종류는 원자료에 없어 기관명으로 추정했습니다 · <a href="../../">산재맵 지도</a></footer>
 </main>
 </body>
 </html>
