@@ -3,7 +3,7 @@
 // 출발지·거리·길찾기·브이월드 검색·소속기관 표시는 청력 특진 지도(gj-hearing-clinic-map/index.html)와 같은 방식이다.
 "use strict";
 const VWORLD_KEY = window.VWORLD_KEY || "";
-const VER = "20261218a";  // index.html 의 ?v= 와 같이 올린다(Pages 캐시 10분)
+const VER = "20261222a";  // index.html 의 ?v= 와 같이 올린다(Pages 캐시 10분)
 const HEARING_MAP = "https://gj-hearing-clinic-map.vercel.app/";
 const REPORT = "https://github.com/himnuszkorea/sanjaemap/issues/new";  // 오류 제보 창구
 const SIDO_ORDER = ["서울","부산","대구","인천","광주","대전","울산","세종","경기","강원","충북","충남","전북","전남","경북","경남","제주"];
@@ -20,7 +20,9 @@ const SIDO_SHORT = {"서울특별시":"서울","부산광역시":"부산","대�
   "전북특별자치도":"전북","전라남도":"전남","경상북도":"경북","경상남도":"경남","제주특별자치도":"제주"};
 
 // ── 지도 ───────────────────────────────────────────
-const map = L.map("map", {minZoom: 6, maxZoom: 19, zoomSnap: 0.5, preferCanvas: true}).setView([36.3, 127.8], 7);
+const map = L.map("map", {minZoom: 6, maxZoom: 19, zoomSnap: 0.5, preferCanvas: true, zoomControl: false}).setView([36.3, 127.8], 7);
+// 확대 단추는 오른쪽 아래 — 왼쪽 위에 두면 휴대폰에서 팝업의 기관명을 가린다(2026-12-22)
+L.control.zoom({position: "bottomright", zoomInTitle: "확대", zoomOutTitle: "축소"}).addTo(map);
 const vworld = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/Base/{z}/{y}/{x}.png`, {
   minZoom: 6, maxZoom: 19, attribution: "© 국토교통부 브이월드"
 }).addTo(map);
@@ -263,12 +265,12 @@ function popBody(c){
     ? `<div class="hear-note">◎ 소음성 난청 청력검사 특별진찰 의뢰기관 · ${esc(c.hkName)} · <a href="${HEARING_MAP}" target="_blank" rel="noopener">특진 지도</a></div>` : "";
   return `<h3>${esc(c.name)}</h3>${hearHead}
   <table>
-   <tr><td>산재 지정</td><td>${c.desig ? `지정의료기관 · ${esc(c.kindName)} <span style="color:#8a8f99">(이름 기준 추정)</span>`
-                                          : `<span style="color:#8a8f99">지정의료기관 목록(${esc(META.asof)})에는 없음</span>`}</td></tr>
+   <tr><td>산재 지정</td><td>${c.desig ? `지정의료기관 · ${esc(c.kindName)} <span style="color:#5b6578">(이름 기준 추정)</span>`
+                                          : `<span style="color:#5b6578">지정의료기관 목록(${esc(META.asof)})에는 없음</span>`}</td></tr>
    <tr><td>주소</td><td>${c.zip ? `(${esc(c.zip)}) ` : ""}${esc(c.addr)}</td></tr>
    <tr><td>전화</td><td>${c.tel ? esc(c.tel) : "자료 없음"}</td></tr>
    ${c.htel ? `<tr><td>특진 연락처</td><td><a href="${esc(telHref(c.htel))}">${esc(c.htel)}</a></td></tr>` : ""}
-   ${c.rehab ? `<tr><td>재활인증</td><td>산재보험 재활인증 의료기관 <span style="color:#8a8f99">(${esc(c.rehab)})</span></td></tr>` : ""}
+   ${c.rehab ? `<tr><td>재활인증</td><td>산재보험 재활인증 의료기관 <span style="color:#5b6578">(${esc(c.rehab)})</span></td></tr>` : ""}
    ${c.code ? `<tr><td>기호</td><td>${esc(c.code)}</td></tr>` : ""}
    ${d != null ? `<tr><td>거리</td><td>출발지에서 직선 ${fmtKm(d)}</td></tr>` : ""}
   </table>${goLinks(c)}${subLinks(c)}`;
@@ -286,7 +288,8 @@ function groupMarker(cs){
       n: cs.length, alt: cs.map(c => c.name).join(" · "),
       icon: L.divIcon({className: "", iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -11],
         html: `<div class="grp-ic${h ? " hear" : ""}" style="background:var(${h ? `--h${h.hk}` : `--k${cs[0].kind}`})">${cs.length}</div>`})
-    }).bindPopup(() => grpPopup(cs), {maxHeight: mobile.matches ? 220 : 360})  // 휴대폰은 지도 높이가 낮다.bindTooltip(`같은 위치 ${cs.length}곳 · ` + cs.map(c => c.name).join(" · "));
+    }).bindPopup(() => grpPopup(cs), {maxHeight: mobile.matches ? 220 : 360})  // 휴대폰은 지도 높이가 낮다
+      .bindTooltip(`같은 위치 ${cs.length}곳 · ` + cs.map(c => c.name).join(" · "));
     m.isHear = !!h;
     grpCache.set(key, m);
   }

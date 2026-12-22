@@ -24,7 +24,7 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
-body{background:var(--bg);color:var(--ink);font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:14px;display:flex;flex-direction:column}
+body{background:var(--bg);color:var(--ink);font-family:"Pretendard Variable","Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:14px;display:flex;flex-direction:column}
 header{padding:12px 16px;border-bottom:3px solid var(--gold);background:var(--panel)}
 header h1{margin:0;font-size:18px;letter-spacing:-.3px}
 header p{margin:4px 0 0;color:var(--muted);font-size:12px}
@@ -158,7 +158,7 @@ header h1 small{font-size:13px;font-weight:500;color:var(--muted);margin-left:6p
 .pop .grp-head{font-size:11px;font-weight:600;color:#5b6578;margin-bottom:4px}
 .pop .grp-item + .grp-item{border-top:1px solid #dfe3ea;margin-top:8px;padding-top:8px}
 .pop .grp-item.on{background:#fff7e6;box-shadow:0 0 0 4px #fff7e6;border-radius:2px}
-.pop-sub{margin-top:6px;font-size:11px;color:#8a8f99}
+.pop-sub{margin-top:6px;font-size:11px;color:#5b6578}
 .pop-sub a,.pop-sub button{color:#5b6578;font:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
 .reset{border:1px solid var(--line);background:var(--panel);color:var(--muted);font:inherit;font-size:12px;padding:3px 8px;border-radius:4px;cursor:pointer}
 .reset:hover{border-color:var(--gold)}
@@ -194,3 +194,42 @@ header h1 small{font-size:13px;font-weight:500;color:var(--muted);margin-left:6p
 .pop .ph-head{font-size:11px;font-weight:600;color:#0f7b6c;margin-bottom:4px}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ph:#3cc0ab;--rh:#7fb0e8}:root:not([data-theme="light"]) #list li.sec.ph-sec{background:#15302b;color:#3cc0ab}}
 :root[data-theme="dark"]{--ph:#3cc0ab;--rh:#7fb0e8}
+/* 2026-12-22: 글자 대비(4.5:1 이상)·누르는 크기. 금색(--gold·--hear)은 테두리·점에만 쓰고 글자는 --gold-ink 로 쓴다 */
+:root{--gold-ink:#8a5a00}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--gold-ink:#d9a955}}
+:root[data-theme="dark"]{--gold-ink:#d9a955}
+.km,.tag.h{color:var(--gold-ink)}
+.km{font-size:13px;font-weight:700}
+.origin input{padding:7px 10px;border:1px solid var(--muted);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+.go a,.go a.kakao,.go a.naver{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:4px 10px;border:1px solid var(--muted);border-radius:6px;background:var(--panel);color:var(--ink);font-size:13px;white-space:nowrap}
+.go a.tel{border-color:var(--accent);background:var(--accent);color:var(--panel);font-weight:700}
+/* 팝업은 어두운 화면에서도 흰 바탕이라 색을 고정한다 */
+.pop .go a,.pop .go a.kakao,.pop .go a.naver{border-color:#5b6578;background:#fff;color:#1b2a4a}
+.pop .go a.tel{border-color:#1b2a4a;background:#1b2a4a;color:#fff}
+.leaflet-container{font-family:inherit}
+@media (max-width:760px){
+  /* 머리글은 한 줄로 줄이고, 그만큼을 단추 크기에 쓴다 */
+  header{flex-wrap:nowrap;padding:4px 12px}
+  header h1{min-width:0}
+  header h1 small{margin:0;font-size:12px}
+  .first-btn,.btn,.reset,.sort button,.tabs button{min-height:44px}
+  .first-btn{border-radius:22px;padding:5px 14px;font-size:13px;flex:none}
+  .origin input,.filters input[type=search],.filters select{min-height:44px;font-size:16px}  /* 16px 미만이면 아이폰이 입력할 때 화면을 키운다 */
+  .ext-row{gap:0 12px;justify-content:space-between}
+  .ext-row .count{display:none}
+  .ext-row label,.row label,.box-head,label.sub,.more summary,.hear-box summary,#about>summary{min-height:44px}
+  .more summary,#about>summary{line-height:44px}
+  .more,.hear-box,.ofc-box,.kind-box{padding-top:0;padding-bottom:0}
+  .kind-box{padding-top:8px}
+  .more-body{margin:0 0 8px}
+  .quick{gap:4px}
+  .sort button,.reset{padding-left:14px;padding-right:14px;font-size:13px}
+  .go a,.go a.kakao,.go a.naver{flex:1 1 auto;min-height:44px;padding:4px 8px}
+  .org-now button,.pop-sub button,.first-x button{min-height:44px;min-width:44px}
+  .org-now button{margin:-12px 0}
+  .pop .go a.tel{flex-basis:100%}
+  .pop-sub{margin-top:0}
+  .pop h3{padding-right:28px}
+  .leaflet-container a.leaflet-popup-close-button{width:44px;height:44px;line-height:44px;font-size:20px}
+  .leaflet-touch .leaflet-bar a,.leaflet-bar a{width:44px;height:44px;line-height:44px}
+}
