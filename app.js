@@ -4,7 +4,7 @@
 // 출발지·거리·길찾기·브이월드 검색·소속기관 표시는 청력 특진 지도(gj-hearing-clinic-map/index.html)와 같은 방식이다.
 "use strict";
 const VWORLD_KEY = window.VWORLD_KEY || "";
-const VER = "20261222b";  // index.html 의 ?v= 와 같이 올린다(Pages 캐시 10분)
+const VER = "20261222c";  // index.html 의 ?v= 와 같이 올린다(Pages 캐시 10분)
 const HEARING_MAP = "https://gj-hearing-clinic-map.vercel.app/";
 const REPORT = "https://github.com/himnuszkorea/sanjaemap/issues/new";  // 오류 제보 창구
 const SIDO_ORDER = ["서울","부산","대구","인천","광주","대전","울산","세종","경기","강원","충북","충남","전북","전남","경북","경남","제주"];
@@ -27,17 +27,26 @@ L.control.zoom({position: "bottomright", zoomInTitle: "확대", zoomOutTitle: "�
 const vworld = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/Base/{z}/{y}/{x}.png`, {
   minZoom: 6, maxZoom: 19, attribution: "© 국토교통부 브이월드"
 }).addTo(map);
-// 브이월드 타일이 연달아 실패하면(장애·키 문제) 빈 화면 대신 OpenStreetMap 으로 바꾼다
-let tileOk = 0, tileErr = 0;
-vworld.on("tileload", () => tileOk++);
-vworld.on("tileerror", () => {
-  if (++tileErr < 4 || tileErr <= tileOk) return;
+// 브이월드 타일이 연달아 실패하거나(장애·키 문제) 답이 없으면(2026-12-22 몇 분간 무응답) 빈 화면 대신 OpenStreetMap 으로 바꾼다.
+// 답이 없을 때는 tileerror 도 오지 않으므로, 타일을 기다리는 동안 TILE_WAIT 안에 한 장도 안 오면 장애로 본다.
+const TILE_WAIT = 8000;
+let tileOk = 0, tileErr = 0, tileTimer = 0;
+function useOsm(){
+  clearTimeout(tileTimer);
   map.removeLayer(vworld); vworld.off();
-  map.attributionControl.removeAttribution(vworld.getAttribution());
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     minZoom: 6, maxZoom: 19, attribution: "© OpenStreetMap contributors (브이월드 장애 대체)"
   }).addTo(map);
-});
+}
+function watchTiles(){
+  clearTimeout(tileTimer);
+  if (vworld.isLoading()) tileTimer = setTimeout(useOsm, TILE_WAIT);
+}
+vworld.on("loading", watchTiles);
+vworld.on("load", () => clearTimeout(tileTimer));
+vworld.on("tileload", () => { tileOk++; watchTiles(); });
+vworld.on("tileerror", () => { if (++tileErr >= 4 && tileErr > tileOk) useOsm(); });
+watchTiles();  // 첫 loading 은 위에서 지도에 얹을 때 이미 지나갔다
 // 같은 좌표 기관을 묶은 표식(options.n)은 그 수만큼 센다 — 아니면 묶음 숫자가 실제 기관 수보다 작게 나온다
 const childN = g => g.getAllChildMarkers().reduce((s, m) => s + (m.options.n || 1), 0);
 let pendingFocus = null;  // ?id= 로 열 때: 묶음에 표식이 다 들어간 뒤 그 기관을 연다(chunkedLoading 은 나눠서 넣는다)
@@ -51,6 +60,7 @@ const cluster = L.markerClusterGroup({showCoverageOnHover: false, maxClusterRadi
   disableClusteringAtZoom: 17,
   iconCreateFunction: g => pill("mk-hosp", childN(g).toLocaleString()),
   chunkProgress: (done, total) => {
+    cluster.busy = done < total;
     // 바로 열지 않고 한 박자 미룬다 — 특진 묶음(hcluster)은 이 묶음 다음에 채워진다
     if (done === total && pendingFocus) { const c = pendingFocus; pendingFocus = null; setTimeout(() => focus(c)); }
   }});
@@ -60,6 +70,7 @@ const hcluster = L.markerClusterGroup({showCoverageOnHover: false, maxClusterRad
 const ofcLayer = L.layerGroup();  // 78곳이라 묶지 않는다
 // 산재 지정약국(2만 5천여 곳, 2026-11-18) — 「지정약국 함께 보기」를 켤 때만 data/pharm.json 을 읽고 따로 묶는다
 const phLayer = L.markerClusterGroup({showCoverageOnHover: false, maxClusterRadius: 50, chunkedLoading: true, disableClusteringAtZoom: 17,
+  chunkProgress: (done, total) => { phLayer.busy = done < total; },
   iconCreateFunction: g => pill("mk-ph", "◆ " + g.getChildCount().toLocaleString())});
 // 팝업이 열린 표식은 금색으로 바꿔 어느 곳을 골랐는지 보이게 한다
 map.on("popupopen popupclose", e => {
@@ -315,7 +326,17 @@ function ofcPopup(st){
 // ── 목록·지도 갱신 ──────────────────────────────────
 const list = $("list");
 let hits = [], ohit = [], shown = 0;
+// 묶음은 표식을 나눠 싣는다(chunkedLoading). 다 실리기 전에는 표식이 없거나 묶음 경계가 계산되지 않아
+// 목록을 누르면 오류가 나므로, 적재가 끝날 때까지(busy) 기다렸다 연다.
+// 기다리는 사이 다른 곳을 누르면 앞의 것은 그만둔다.
+let showSeq = 0;
+function showWhenReady(layer, m, done, seq = ++showSeq, left = 100){
+  if (seq !== showSeq) return;
+  if (!layer.busy && layer.hasLayer(m)) return layer.zoomToShowLayer(m, done);
+  if (left) setTimeout(() => showWhenReady(layer, m, done, seq, left - 1), 100);
+}
 function focus(c){
+  showSeq++;
   if (mobile.matches) { setTab("map"); scrollTo(0, 0); }
   if (c.site) {  // 소속기관: 묶음이 없어 바로 연다
     map.setView([c.lat, c.lng], Math.max(map.getZoom(), 15), {animate: false});
@@ -323,11 +344,11 @@ function focus(c){
   }
   if (c.isPh) {
     if (c.lat == null) return;
-    return phLayer.zoomToShowLayer(phMarker(c), () => { map.setView([c.lat, c.lng], Math.max(map.getZoom(), 17), {animate: false}); c.marker.openPopup(); });
+    return showWhenReady(phLayer, phMarker(c), () => { map.setView([c.lat, c.lng], Math.max(map.getZoom(), 17), {animate: false}); c.marker.openPopup(); });
   }
   const m = c.gmarker || (c.asHear ? c.hmarker : c.marker);
   if (!m) return;
-  ((c.gmarker ? m.isHear : c.asHear) ? hcluster : cluster).zoomToShowLayer(m, () => {
+  showWhenReady((c.gmarker ? m.isHear : c.asHear) ? hcluster : cluster, m, () => {
     map.setView([c.lat, c.lng], Math.max(map.getZoom(), 16), {animate: false});
     m.openPopup();
     // 묶음 팝업이면 고른 기관을 표시하고 그 자리로 내린다

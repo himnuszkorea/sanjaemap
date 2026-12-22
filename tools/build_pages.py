@@ -37,7 +37,7 @@ CSS = """
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#11151c;--panel:#1a2029;--ink:#e7ebf2;--muted:#9aa4b5;--line:#2c3440;--gold:#d9a955;--hear:#e0b46a}}
 :root[data-theme="dark"]{--bg:#11151c;--panel:#1a2029;--ink:#e7ebf2;--muted:#9aa4b5;--line:#2c3440;--gold:#d9a955;--hear:#e0b46a}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:14px;line-height:1.6}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Pretendard Variable","Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:14px;line-height:1.6}
 main{max-width:1000px;margin:0 auto;padding:16px}
 a{color:inherit}
 header{border-top:4px solid var(--gold);background:var(--panel);padding:16px;border-radius:0 0 8px 8px}
@@ -46,7 +46,7 @@ h1{font-size:22px;margin:6px 0 8px;line-height:1.35}
 h2{font-size:17px;margin:28px 0 8px;scroll-margin-top:8px}
 p.lead{margin:0;color:var(--muted)}
 p.summary{margin:12px 0 0;padding:10px 12px;background:var(--panel);border-left:3px solid var(--gold);border-radius:6px;font-size:13.5px}
-a.map{display:inline-block;margin-top:10px;padding:8px 16px;border-radius:6px;background:var(--gold);color:#fff;font-weight:700;text-decoration:none}
+a.map{display:inline-flex;align-items:center;min-height:44px;margin-top:10px;padding:8px 16px;border-radius:6px;background:var(--ink);color:var(--panel);font-weight:700;text-decoration:none}
 nav{margin:14px 0;font-size:13px}
 nav a{white-space:nowrap}
 .tbl{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px}
@@ -144,6 +144,7 @@ def page(sido, slug, full, rows, meta, kinds, hkinds):
 <script type="application/ld+json">
 {bc}
 </script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <style>{CSS}</style>
 </head>
 <body>
