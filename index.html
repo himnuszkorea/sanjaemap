@@ -38,7 +38,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.min.css">
 <!-- 글꼴은 화면을 막지 않게 뒤에서 받는다. 막힌 망에서는 맑은 고딕으로 보인다 -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=20261222d">
+<link rel="stylesheet" href="style.css?v=20261222e">
 </head>
 <body>
 <header>
@@ -47,8 +47,13 @@
   <!-- 머리글 안내 2줄(숫자 요약·비공식 안내)은 하단 출처 줄로 충분해 뺐다(2026-10-20 사용자 요청). #sub 는 자료를 못 읽었을 때만 보인다. -->
   <p id="sub" hidden></p>
 </header>
-<!-- 빠른 찾기(2026-11-18): 목적 버튼 3개 + 내 위치. 휴대폰은 지도 위, PC 는 왼쪽 패널 맨 위(app.js placeQuick) -->
+<!-- 빠른 찾기(2026-11-18): 검색칸 + 목적 버튼 3개 + 내 위치. 휴대폰은 지도 위, PC 는 왼쪽 패널 맨 위(app.js placeQuick).
+     검색칸은 목록 패널에 있었는데 휴대폰 지도 탭이 패널을 숨겨 첫 화면에서 병원 이름을 찾을 수 없었다(2026-12-22 옮김) -->
 <section class="quick" id="quick" aria-label="빠른 찾기">
+  <form class="find" id="qForm" role="search" autocomplete="off">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
+    <input id="q" type="search" enterkeyhint="search" placeholder="병원·지사 이름, 주소, 전화번호" aria-label="병원·지사 이름, 주소, 전화번호 검색">
+  </form>
   <div class="purpose" role="group" aria-label="무엇을 찾으세요">
     <button type="button" data-purpose="hosp" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg><b>가까운 산재병원</b><small>지정의료기관</small></button>
     <button type="button" data-purpose="hear" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10a5 5 0 0 1 10 0c0 4-3.5 4.5-3.5 7.5A2.8 2.8 0 0 1 8.5 18"/><path d="M10 10.5a2 2 0 0 1 4 0"/></svg><b>난청 특진</b><small>청력 특별진찰</small></button>
@@ -64,7 +69,7 @@
     <label><input type="checkbox" id="rehabOnly"><span class="tag r">재활인증</span>의료기관만 <span class="count" id="rehabN"></span></label>
     <label id="pharmRow"><input type="checkbox" id="pharmOn"><span class="mk sm mk-ph" aria-hidden="true"><span>약</span></span>산재 지정약국 함께 보기 <span class="count" id="pharmN"></span></label>
   </div>
-  <div class="org-now" id="orgNow">지도를 우클릭(휴대폰은 길게 누르기)해도 출발지가 됩니다.</div>
+  <div class="org-now" id="orgNow"><span class="hint">지도를 우클릭(휴대폰은 길게 누르기)해도 출발지가 됩니다.</span></div>
 </section>
 <!-- 휴대폰에서만 보이는 지도/목록 전환 -->
 <nav class="tabs" id="tabs" role="tablist" aria-label="보기 전환">
@@ -74,7 +79,6 @@
 <div class="wrap">
   <aside id="side">
     <div class="filters">
-      <input id="q" type="search" placeholder="기관명·주소·전화번호 검색 (공단 지사 포함)" aria-label="검색">
       <!-- 세부 필터는 접어 둔다(PC·휴대폰 모두 — app.js). 접어도 지도·목록은 이 설정대로 걸러진다 -->
       <details class="more" id="more">
         <summary>지역·종류 세부 필터 <span class="count" id="moreState"></span></summary>
@@ -136,8 +140,8 @@
     <h3>목록에 있으면 지금도 산재 지정의료기관인가요?</h3>
     <p>지정과 해지는 수시로 있습니다. 목록은 기준일 현재 자료이니 방문 전에 병원이나 근로복지공단(1588-0075)에 확인하세요.</p>
     <h3>소음성 난청 특진 기관은 무엇인가요?</h3>
-    <p>소음성 난청 산재 신청 때 청력검사 특별진찰을 의뢰하는 의료기관입니다. 지도에 갈색 테두리 동그라미로 표시되며,
-       「소음성 난청 특진기관」을 펼쳐 「특진 기관만 보기」를 고르면 그 기관만 보입니다.</p>
+    <p>소음성 난청 산재 신청 때 청력검사 특별진찰을 의뢰하는 의료기관입니다. 지도에 갈색 테두리 동그라미로 표시되고,
+       여러 곳을 묶은 숫자에는 모서리에 「특 8」처럼 그 안의 특진 기관 수가 붙습니다. 위쪽 「난청 특진」을 누르거나 「소음성 난청 특진기관」을 펼쳐 「특진 기관만 보기」를 고르면 그 기관만 보입니다.</p>
     <h3>재활인증 의료기관과 산재 지정약국도 볼 수 있나요?</h3>
     <p>「재활인증 의료기관만」을 고르면 근로복지공단이 산재보험 재활인증을 한 의료기관만 보입니다. 팝업과 목록에 「재활인증」 표시가 붙습니다. 「산재 지정약국 함께 보기」를 켜면 산재 지정약국이 마름모(◆)로 함께 나옵니다. 약국은 수가 많아 목록에는 50곳까지만 보이고 지도에는 모두 표시됩니다.</p>
     <h3>병원 종류는 어떻게 나눴나요?</h3>
@@ -174,7 +178,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
-<script src="config.js?v=20261222d"></script>
-<script src="app.js?v=20261222d"></script>
+<script src="config.js?v=20261222e"></script>
+<script src="app.js?v=20261222e"></script>
 </body>
 </html>

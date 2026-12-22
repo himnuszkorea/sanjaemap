@@ -1,11 +1,11 @@
 // 산재맵(산재보험 지정의료기관 검색지도) — data/hospitals.json(tools/build_data.py 생성)을 읽어 그린다.
 // 표식(2026-12-22): 모양 = 찾는 곳(색 원 산재병원 · 갈색 테두리 원 청력 특진 · 보라 네모 공단 소속기관 · 청록 마름모 약국), 글자 = 종류의 첫 글자.
-// 산재병원의 색은 언제나 종류만 뜻한다(파랑 병원급 · 초록 의원 · 자주 한방 · 청록빛 파랑 치과 · 회색 기타). 묶음은 종류 비율을 테두리 색으로 보인다.
+// 산재병원의 색은 언제나 종류만 뜻한다(파랑 병원급 · 초록 의원 · 자주 한방 · 청록빛 파랑 치과 · 회색 기타). 묶음은 종류 비율을 테두리 색으로, 그 안의 특진 기관 수를 모서리 「특 8」로 보인다.
 // 특진 테두리가 점선이면 지정의료기관 목록에 없는 곳, 숫자는 여러 곳(숫자만 = 묶음, 「N곳」 = 같은 건물). 금색은 지도에서 고른 곳에만 쓴다.
 // 출발지·거리·길찾기·브이월드 검색·소속기관 표시는 청력 특진 지도(gj-hearing-clinic-map/index.html)와 같은 방식이다.
 "use strict";
 const VWORLD_KEY = window.VWORLD_KEY || "";
-const VER = "20261222d";  // index.html 의 ?v= 와 같이 올린다(Pages 캐시 10분)
+const VER = "20261222e";  // index.html 의 ?v= 와 같이 올린다(Pages 캐시 10분)
 const HEARING_MAP = "https://gj-hearing-clinic-map.vercel.app/";
 const REPORT = "https://github.com/himnuszkorea/sanjaemap/issues/new";  // 오류 제보 창구
 const SIDO_ORDER = ["서울","부산","대구","인천","광주","대전","울산","세종","경기","강원","충북","충남","전북","전남","경북","경남","제주"];
@@ -56,8 +56,8 @@ const pill = (cls, text) => { const w = Math.max(38, 20 + text.length * 8); retu
 // 종류 색 계열: h 병원급(대학병원·병원·요양병원) c 의원 o 한방 d 치과 e 기타 — style.css 의 --g-* 색을 쓴다
 const KGROUP = {"대": "h", "병": "h", "요": "h", "의": "c", "한": "o", "치": "d"};
 const kg = kindName => KGROUP[kindName[0]] || "e";
-// 여러 곳을 종류 비율 테두리로 보이는 표식. groups = 기관마다의 색 계열
-function ring(groups, text){
+// 여러 곳을 종류 비율 테두리로 보이는 표식. groups = 기관마다의 색 계열, hear = 그 안의 특진 기관 수(모서리 배지)
+function ring(groups, text, hear = 0){
   const n = groups.length, w = Math.max(n < 10 ? 34 : n < 100 ? 40 : 46, 22 + text.length * 7);
   let a = 0;
   const seg = ["h", "c", "o", "d", "e"].map(k => {
@@ -65,7 +65,7 @@ function ring(groups, text){
     a += c / n * 360;
     return c ? `var(--g-${k}) ${from.toFixed(1)}deg ${a.toFixed(1)}deg` : "";
   }).filter(Boolean);
-  return L.divIcon({className: "", html: `<div class="ring" style="background:conic-gradient(${seg.join(",")})"><b>${text}</b></div>`,
+  return L.divIcon({className: "", html: `<div class="ring" style="background:conic-gradient(${seg.join(",")})"><b>${text}</b>${hear ? `<i class="rh">특 ${hear}</i>` : ""}</div>`,
                     iconSize: [w, w], iconAnchor: [w / 2, w / 2], popupAnchor: [0, -w / 2]});
 }
 // 한 곳 표식 · 목록 배지: 종류 이름의 첫 글자를 넣는다
@@ -74,13 +74,17 @@ const badge = (cls, ch) => `<span class="mk sm ${cls}" aria-hidden="true"><span>
 const hearCls = c => "mk-hear" + (c.desig ? "" : " out");
 const cluster = L.markerClusterGroup({showCoverageOnHover: false, maxClusterRadius: 50, chunkedLoading: true,
   disableClusteringAtZoom: 17,
-  iconCreateFunction: g => ring(g.getAllChildMarkers().flatMap(m => m.options.groups), childN(g).toLocaleString()),
+  iconCreateFunction: g => {
+    const ms = g.getAllChildMarkers();
+    return ring(ms.flatMap(m => m.options.groups), childN(g).toLocaleString(), ms.reduce((s, m) => s + m.items.filter(c => c.asHear).length, 0));
+  },
   chunkProgress: (done, total) => {
     cluster.busy = done < total;
     // 바로 열지 않고 한 박자 미룬다 — 특진 묶음(hcluster)은 이 묶음 다음에 채워진다
     if (done === total && pendingFocus) { const c = pendingFocus; pendingFocus = null; setTimeout(() => focus(c)); }
   }});
-// 특진 기관은 지정의료기관 묶음과 섞이지 않게 따로 묶고, 묶음 표식도 갈색 테두리로 구분한다
+// 「특진 기관만 보기」일 때 쓰는 묶음(갈색 테두리). 함께 볼 때는 병원 묶음(cluster)에 합친다 — 따로 묶으니 전국 화면에서
+// 특진 묶음 22개 중 20개가 병원 묶음과 겹쳐 서로 가렸다(2026-12-22)
 const hcluster = L.markerClusterGroup({showCoverageOnHover: false, maxClusterRadius: 40, disableClusteringAtZoom: 14,
   iconCreateFunction: g => pill("mk-hear", childN(g).toLocaleString())});
 const ofcLayer = L.layerGroup();  // 78곳이라 묶지 않는다
@@ -92,6 +96,7 @@ const phLayer = L.markerClusterGroup({showCoverageOnHover: false, maxClusterRadi
 map.on("popupopen popupclose", e => {
   const el = e.popup._source?._icon;
   if (el) el.classList.toggle("sel", e.type === "popupopen");
+  pick(e.type === "popupopen" ? e.popup._source?.items : null);
 });
 map.addLayer(phLayer); map.addLayer(cluster); map.addLayer(hcluster); map.addLayer(ofcLayer);
 
@@ -115,6 +120,7 @@ document.querySelectorAll("#tabs [data-tab]").forEach(b => b.onclick = () => set
 // 빠른 찾기 막대: 휴대폰은 지도 위(탭 위), PC 는 왼쪽 패널 맨 위
 function placeQuick(){
   if (mobile.matches) $("tabs").before($("quick")); else $("side").prepend($("quick"));
+  $("orgQ").placeholder = mobile.matches ? "출발지 · 지도 길게 누르기" : "출발지 주소·장소";
   map.invalidateSize();
 }
 placeQuick(); setTab("map");
@@ -201,9 +207,10 @@ function init(d, rh){
     if (c.lat == null) return;
     // 팝업은 열 때마다 만든다(출발지에 따라 거리·링크가 바뀐다)
     if (c.desig) c.marker = L.marker([c.lat, c.lng], {groups: [kg(c.kindName)], icon: pin("mk-hosp g-" + kg(c.kindName), c.kindName[0]), alt: `${c.name} (${c.kindName})`})
-      .bindPopup(() => popup(c)).bindTooltip(c.name);
-    if (c.hk >= 0) c.hmarker = L.marker([c.lat, c.lng], {icon: pin(hearCls(c), c.hkName[0]), alt: `${c.name} (청력 특진)`})
-      .bindPopup(() => popup(c)).bindTooltip("청력 특진 · " + c.name);
+      .bindPopup(() => popup(c), popOpt()).bindTooltip(c.name);
+    if (c.hk >= 0) c.hmarker = L.marker([c.lat, c.lng], {groups: [kg(c.kindName)], icon: pin(hearCls(c), c.hkName[0]), alt: `${c.name} (청력 특진)`})
+      .bindPopup(() => popup(c), popOpt()).bindTooltip("청력 특진 · " + c.name);
+    [c.marker, c.hmarker].forEach(m => { if (m) m.items = [c]; });  // 표식 → 목록 카드(pick)
   });
   // 공단 소속기관 — 같은 건물에 있는 기관(예: 지역본부+특고센터)은 표식 하나로 묶는다
   offices = d.offices || [];
@@ -220,6 +227,7 @@ function init(d, rh){
       icon: pin("mk-ofc" + (st.items.length > 1 ? " multi" : ""), OLETTER[st.items[0].kind]),
       alt: "공단 " + st.items.map(o => o.short).join(" · "), zIndexOffset: 1000
     }).bindPopup(() => ofcPopup(st)).bindTooltip("공단 " + st.items.map(o => o.short).join(" · "));
+    st.marker.items = st.items;
   });
 
   $("foot").innerHTML =
@@ -287,10 +295,14 @@ function fillSgg(){
     sggSel.insertAdjacentHTML("beforeend", `<option value="${esc(g)}">${esc(g)} (${cnt[g]})</option>`));
 }
 
-const popup = c => `<div class="pop">${popBody(c)}</div>`;
+// 지정·해지는 수시로 있어 방문 전 확인을 상세창에서도 알린다(2026-12-22)
+const popNote = () => `<span class="pop-note">지정 자료 ${esc(META.asof)} 기준 · 방문 전 확인하세요</span>`;
+const popup = c => `<div class="pop">${popBody(c)}<div class="pop-foot">${popNote()}${subLinks(c)}</div></div>`;
+// 휴대폰은 지도가 낮아 긴 상세창이 지도 밖으로 나간다 — 지도 높이에 맞춰 안에서 스크롤한다
+const popOpt = () => ({maxHeight: mobile.matches ? Math.max(200, map.getSize().y - 60) : 360});
 // 같은 좌표(같은 건물)의 기관들 — 표식 하나에 모아 차례로 보인다
 const grpPopup = cs => `<div class="pop"><div class="grp-head">● 같은 위치 ${cs.length}곳</div>` +
-  cs.map(c => `<div class="grp-item" data-code="${esc(c.code)}">${popBody(c)}</div>`).join("") + `</div>`;
+  cs.map(c => `<div class="grp-item" data-code="${esc(c.code)}">${popBody(c)}${subLinks(c)}</div>`).join("") + `<div class="pop-foot">${popNote()}</div></div>`;
 function popBody(c){
   const d = kmFrom(c);
   const hearHead = c.hk >= 0
@@ -300,15 +312,15 @@ function popBody(c){
    <tr><td>산재 지정</td><td>${c.desig ? `지정의료기관 · ${esc(c.kindName)} <span style="color:#5b6578">(이름 기준 추정)</span>`
                                           : `<span style="color:#5b6578">지정의료기관 목록(${esc(META.asof)})에는 없음</span>`}</td></tr>
    <tr><td>주소</td><td>${c.zip ? `(${esc(c.zip)}) ` : ""}${esc(c.addr)}</td></tr>
-   <tr><td>전화</td><td>${c.tel ? esc(c.tel) : "자료 없음"}</td></tr>
+   ${c.tel ? "" : `<tr><td>전화</td><td>자료 없음</td></tr>`}
    ${c.htel ? `<tr><td>특진 연락처</td><td><a href="${esc(telHref(c.htel))}">${esc(c.htel)}</a></td></tr>` : ""}
    ${c.rehab ? `<tr><td>재활인증</td><td>산재보험 재활인증 의료기관 <span style="color:#5b6578">(${esc(c.rehab)})</span></td></tr>` : ""}
    ${c.code ? `<tr><td>기호</td><td>${esc(c.code)}</td></tr>` : ""}
    ${d != null ? `<tr><td>거리</td><td>출발지에서 직선 ${fmtKm(d)}</td></tr>` : ""}
-  </table>${goLinks(c)}${subLinks(c)}`;
+  </table>${goLinks(c)}`;
 }
 // 같은 좌표 기관 묶음 표식. 표식이 겹치면 맨 위 하나만 눌려서(2026-10-22 확인: 329곳, 360개 가려짐) 하나로 합친다.
-// 특진으로 보이는 기관이 끼어 있으면 특진 묶음(hcluster)에 넣고 갈색 테두리로 표시한다. 같은 구성은 표식을 다시 쓴다.
+// 특진으로 보이는 기관이 끼어 있으면 갈색 테두리로 표시한다. 같은 구성은 표식을 다시 쓴다.
 const grpCache = new Map();
 function groupMarker(cs){
   cs.sort((a, b) => a.code.localeCompare(b.code));
@@ -320,9 +332,9 @@ function groupMarker(cs){
       n: cs.length, groups, alt: cs.map(c => c.name).join(" · "),
       // 종류가 섞인 건물은 한 색으로 칠하면 틀리므로 비율 테두리로 보인다
       icon: h ? pill("mk-hear", text) : groups.every(g => g === groups[0]) ? pill("mk-hosp g-" + groups[0], text) : ring(groups, text)
-    }).bindPopup(() => grpPopup(cs), {maxHeight: mobile.matches ? 220 : 360})  // 휴대폰은 지도 높이가 낮다
+    }).bindPopup(() => grpPopup(cs), popOpt())
       .bindTooltip(`같은 위치 ${cs.length}곳 · ` + cs.map(c => c.name).join(" · "));
-    m.isHear = !!h;
+    m.isHear = !!h; m.items = cs;
     grpCache.set(key, m);
   }
   cs.forEach(c => c.gmarker = m);
@@ -343,6 +355,8 @@ function ofcPopup(st){
 // ── 목록·지도 갱신 ──────────────────────────────────
 const list = $("list");
 let hits = [], ohit = [], shown = 0;
+let merged = true;    // 특진 표식을 병원 묶음에 합쳤는가(「특진 기관만 보기」면 아니다)
+let listAll = false;  // 첫 화면에서 「이름순으로 보기」를 눌렀는가
 // 묶음은 표식을 나눠 싣는다(chunkedLoading). 다 실리기 전에는 표식이 없거나 묶음 경계가 계산되지 않아
 // 목록을 누르면 오류가 나므로, 적재가 끝날 때까지(busy) 기다렸다 연다.
 // 기다리는 사이 다른 곳을 누르면 앞의 것은 그만둔다.
@@ -352,22 +366,54 @@ function showWhenReady(layer, m, done, seq = ++showSeq, left = 100){
   if (!layer.busy && layer.hasLayer(m)) return layer.zoomToShowLayer(m, done);
   if (left) setTimeout(() => showWhenReady(layer, m, done, seq, left - 1), 100);
 }
+// 지도에서 연 기관의 목록 카드를 금색 테두리로 보인다. 목록은 200곳씩만 그리므로, 아직 안 그린 곳이면
+// 목록 맨 위에 「지도에서 고른 곳」으로 그 카드를 잠시 올린다(2026-12-22). 팝업을 닫으면 되돌린다.
+let picked = null;
+function pick(items){
+  picked = items;
+  list.querySelectorAll("li.pinned").forEach(li => li.remove());
+  list.querySelectorAll("li.on").forEach(li => { li.classList.remove("on"); li.removeAttribute("aria-current"); });
+  if (!items) return;
+  const lis = items.map(c => c.li?.isConnected ? c.li : null);
+  const off = items.filter((c, i) => !lis[i]);
+  if (off.length) {
+    const h = document.createElement("li");
+    h.className = "sec pinned"; h.textContent = "지도에서 고른 곳";
+    const cards = off.map(c => { const li = c.isPh ? phRow(c) : c.site ? ofcRow(c) : row(c); li.classList.add("pinned"); return li; });
+    list.prepend(h, ...cards);
+    lis.push(...cards);
+  }
+  const on = lis.filter(Boolean);
+  on.forEach(li => { li.classList.add("on"); li.setAttribute("aria-current", "true"); });
+  if (mobile.matches) return;  // 휴대폰은 지도 탭에서 목록이 숨어 있다
+  // 패널 안에서만 움직인다. 이미 보이면 그대로 둔다
+  const side = $("side"), s = side.getBoundingClientRect();
+  const top = (off.length ? list.firstElementChild : on[0]).getBoundingClientRect().top;
+  const bottom = (off.length ? list.children[1] : on[0]).getBoundingClientRect().bottom;
+  if (top < s.top) side.scrollTop += top - s.top - 8;
+  else if (bottom > s.bottom) side.scrollTop += Math.min(bottom - s.bottom + 8, top - s.top - 8);
+}
 function focus(c){
   showSeq++;
-  if (mobile.matches) { setTab("map"); scrollTo(0, 0); }
+  if (mobile.matches) {
+    if (c.lat != null) pendingFit = null;  // 미뤄 둔 맞춤이 살아 있으면 아래에서 옮긴 화면을 되돌린다
+    setTab("map"); scrollTo(0, 0);
+  }
   if (c.site) {  // 소속기관: 묶음이 없어 바로 연다
     map.setView([c.lat, c.lng], Math.max(map.getZoom(), 15), {animate: false});
-    return c.site.marker.openPopup();
+    c.site.marker.openPopup();
+    return pick([c]);
   }
   if (c.isPh) {
     if (c.lat == null) return;
-    return showWhenReady(phLayer, phMarker(c), () => { map.setView([c.lat, c.lng], Math.max(map.getZoom(), 17), {animate: false}); c.marker.openPopup(); });
+    return showWhenReady(phLayer, phMarker(c), () => { map.setView([c.lat, c.lng], Math.max(map.getZoom(), 17), {animate: false}); c.marker.openPopup(); pick([c]); });
   }
   const m = c.gmarker || (c.asHear ? c.hmarker : c.marker);
   if (!m) return;
-  showWhenReady((c.gmarker ? m.isHear : c.asHear) ? hcluster : cluster, m, () => {
+  showWhenReady(!merged && (c.gmarker ? m.isHear : c.asHear) ? hcluster : cluster, m, () => {
     map.setView([c.lat, c.lng], Math.max(map.getZoom(), 16), {animate: false});
     m.openPopup();
+    pick([c]);  // 같은 건물 묶음이어도 고른 한 곳만
     // 묶음 팝업이면 고른 기관을 표시하고 그 자리로 내린다
     const box = c.gmarker && m.getPopup().getElement()?.querySelector(".leaflet-popup-content");
     const it = box?.querySelector(`.grp-item[data-code="${CSS.escape(c.code)}"]`);
@@ -420,15 +466,34 @@ const phPopup = p => `<div class="pop"><div class="ph-head">◆ 산재 지정약
    ${kmFrom(p) != null ? `<tr><td>거리</td><td>출발지에서 직선 ${fmtKm(kmFrom(p))}</td></tr>` : ""}
   </table>${goLinks(p)}<div class="pop-sub">근로복지공단 「산재지정 약국 찾기」(${esc(PH.meta.fetched)} 받음)</div></div>`;
 function phMarker(p){
-  return p.marker ||= L.marker([p.lat, p.lng], {
+  if (p.marker) return p.marker;
+  p.marker = L.marker([p.lat, p.lng], {
     icon: pin("mk-ph", "약"),
     alt: "약국 " + p.name
   }).bindPopup(() => phPopup(p)).bindTooltip("약국 · " + p.name);
+  p.marker.items = [p];
+  return p.marker;
+}
+// 아무 조건도 고르지 않았을 때는 전국 이름순 목록(「100세…」부터) 대신 지역부터 고르게 한다(2026-12-22)
+const guideOn = () => !listAll && !origin && !$("q").value.trim() && !sidoSel.value && hearOn.checked && !hearOnly.checked &&
+  !rehabOnly.checked && !ofcOn.checked && !pharmOn.checked && !document.querySelector("#kinds input:not(:checked), #hKinds input:not(:checked)");
+function guide(){
+  const li = document.createElement("li"), n = {};
+  hits.forEach(c => { n[c.sido] = (n[c.sido] || 0) + 1; });
+  li.className = "guide";
+  li.innerHTML = `<b>어디에서 찾으세요?</b><button type="button" class="g-loc">내 위치에서 가까운 순으로 보기</button><div class="g-sido">` +
+    [...sidoSel.options].filter(o => o.value).map(o => `<button type="button" data-s="${esc(o.value)}">${esc(o.value)}<small>${(n[o.value] || 0).toLocaleString()}</small></button>`).join("") +
+    `</div><button type="button" class="g-all">전국 ${hits.length.toLocaleString()}곳을 이름순으로 보기</button>`;
+  li.querySelector(".g-loc").onclick = locate;
+  li.querySelector(".g-all").onclick = () => { listAll = true; list.innerHTML = ""; renderMore(); pick(picked); };  // 열린 상세창의 카드 강조는 남긴다
+  li.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { setPurpose(null); sidoSel.value = b.dataset.s; fillSgg(); apply(); });
+  return li;
 }
 function renderMore(){
-  list.querySelectorAll("li.more, li.sec, li.ofc, li.ph").forEach(li => li.remove());
+  list.querySelectorAll("li.more, li.sec, li.ofc, li.ph").forEach(li => { if (!li.classList.contains("pinned")) li.remove(); });
   const frag = document.createDocumentFragment();
-  hits.slice(shown, shown + LIST_STEP).forEach(c => frag.appendChild(row(c)));
+  if (!shown && guideOn()) return list.appendChild(guide());
+  hits.slice(shown, shown + LIST_STEP).forEach(c => frag.appendChild(c.li = row(c)));
   shown = Math.min(hits.length, shown + LIST_STEP);
   if (ohit.length) {
     // 소속기관은 의료기관 뒤에 별도 구역으로(섞지 않는다). 「더 보기」 전이라도 보이게 그린 목록 바로 아래에 둔다.
@@ -436,7 +501,7 @@ function renderMore(){
     h.className = "sec";
     h.textContent = `■ 공단 소속기관 ${ohit.length}곳 — 의료기관이 아닙니다`;
     frag.appendChild(h);
-    ohit.forEach(o => frag.appendChild(ofcRow(o)));
+    ohit.forEach(o => frag.appendChild(o.li = ofcRow(o)));
   }
   if (phit.length) {  // 약국도 따로 — 목록에는 앞의 PH_LIST 곳만(지도에는 모두)
     const h = document.createElement("li");
@@ -444,7 +509,7 @@ function renderMore(){
     h.textContent = `◆ 산재 지정약국 ${phit.length.toLocaleString()}곳` +
       (phit.length > PH_LIST ? ` — 목록은 ${sortBy === "dist" && origin ? "가까운" : "이름"} 순 ${PH_LIST}곳까지, 지도에는 모두` : "");
     frag.appendChild(h);
-    phit.slice(0, PH_LIST).forEach(p => frag.appendChild(phRow(p)));
+    phit.slice(0, PH_LIST).forEach(p => frag.appendChild(p.li = phRow(p)));
   }
   if (shown < hits.length) {
     const li = document.createElement("li");
@@ -489,8 +554,9 @@ function apply(fit = true){
     const g = groupMarker(cs);
     (g.isHear ? hmk : mk).push(g);
   });
-  cluster.addLayers(mk);
-  hcluster.addLayers(hmk);
+  merged = !hearOnly.checked;
+  cluster.addLayers(merged ? mk.concat(hmk) : mk);
+  if (!merged) hcluster.addLayers(hmk);
   new Set(ohit.map(o => o.site)).forEach(st => ofcLayer.addLayer(st.marker));
   phLayer.clearLayers();
   phLayer.addLayers(phit.filter(p => p.lat != null).map(phMarker));
@@ -530,6 +596,7 @@ $("reset").onclick = () => {
   document.querySelectorAll("#kinds input, #hKinds input, #ofcKinds input").forEach(i => i.checked = true);
   hearOn.checked = true; hearOnly.checked = false; ofcOn.checked = false; ofcKinds.hidden = true;
   rehabOnly.checked = false; pharmOn.checked = false;
+  listAll = false;
   apply(false);
   setPurpose(null);
   if (allBounds) fitTo(allBounds);
@@ -538,6 +605,19 @@ let qTimer;
 // 세부 필터를 손으로 바꾸면 목적 버튼 강조를 푼다(그 목적 그대로가 아니다)
 document.querySelector(".filters").addEventListener("change", e => { if (e.isTrusted) setPurpose(null); });
 $("q").addEventListener("input", () => { setPurpose(null); clearTimeout(qTimer); qTimer = setTimeout(apply, 200); });
+// 엔터(휴대폰 자판의 검색 키): 이름이 똑같거나 한 곳뿐이면 바로 열고, 여러 곳이면 휴대폰은 목록 탭으로 보낸다
+$("qForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const k = norm($("q").value);
+  if (!k || !H.length) return;
+  clearTimeout(qTimer);
+  if (mobile.matches) $("q").blur();  // 자판을 내린다
+  apply();
+  const all = [...hits, ...ohit, ...phit], same = all.filter(c => norm(c.name) === k || norm(c.short) === k);
+  const one = same.length === 1 ? same[0] : all.length === 1 ? all[0] : null;
+  if (one && one.lat != null) setTimeout(() => focus(one), 300);  // 지도 맞춤 움직임(0.25초)이 끝난 뒤 — 겹치면 화면이 되돌아간다
+  else if (mobile.matches) setTab("list");
+});
 sidoSel.addEventListener("change", () => { fillSgg(); apply(); });
 sggSel.addEventListener("change", () => apply());
 kindBox.addEventListener("change", () => apply(false));
@@ -573,7 +653,7 @@ function setSort(s, fit = true){
   sortBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sort === s)));
   apply(fit);
 }
-sortBtns.forEach(b => b.onclick = () => setSort(b.dataset.sort));
+sortBtns.forEach(b => b.onclick = () => { listAll = true; setSort(b.dataset.sort); });
 
 // ── 출발지 ─────────────────────────────────────────
 const orgNow = $("orgNow"), orgQ = $("orgQ");
