@@ -38,7 +38,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.min.css">
 <!-- 글꼴은 화면을 막지 않게 뒤에서 받는다. 막힌 망에서는 맑은 고딕으로 보인다 -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=20261222a">
+<link rel="stylesheet" href="style.css?v=20261222b">
 </head>
 <body>
 <header>
@@ -62,9 +62,9 @@
   <!-- 재활인증 의료기관 · 산재 지정약국(공공데이터포털 15058644, 2026-11-18) — 휴대폰 지도 탭에서도 보이게 빠른 찾기 칸에 둔다(11-18) -->
   <div class="ext-row">
     <label><input type="checkbox" id="rehabOnly"><span class="tag r">재활인증</span>의료기관만 <span class="count" id="rehabN"></span></label>
-    <label id="pharmRow"><input type="checkbox" id="pharmOn"><span class="ph-dot"></span>산재 지정약국 함께 보기 <span class="count" id="pharmN"></span></label>
+    <label id="pharmRow"><input type="checkbox" id="pharmOn"><span class="mk sm mk-ph" aria-hidden="true"><span>약</span></span>산재 지정약국 함께 보기 <span class="count" id="pharmN"></span></label>
   </div>
-  <div class="org-now" id="orgNow">목적을 누르면 내 위치에서 가까운 순으로 보여 줍니다. 지도를 우클릭(휴대폰은 길게 누르기)해도 출발지가 됩니다.</div>
+  <div class="org-now" id="orgNow">지도를 우클릭(휴대폰은 길게 누르기)해도 출발지가 됩니다.</div>
 </section>
 <!-- 휴대폰에서만 보이는 지도/목록 전환 -->
 <nav class="tabs" id="tabs" role="tablist" aria-label="보기 전환">
@@ -75,7 +75,7 @@
   <aside id="side">
     <div class="filters">
       <input id="q" type="search" placeholder="기관명·주소·전화번호 검색 (공단 지사 포함)" aria-label="검색">
-      <!-- 세부 필터는 접어 둔다(PC 는 처음부터 펼침 — app.js). 접어도 지도·목록은 이 설정대로 걸러진다 -->
+      <!-- 세부 필터는 접어 둔다(PC·휴대폰 모두 — app.js). 접어도 지도·목록은 이 설정대로 걸러진다 -->
       <details class="more" id="more">
         <summary>지역·종류 세부 필터 <span class="count" id="moreState"></span></summary>
         <div class="more-body">
@@ -88,12 +88,12 @@
             <div class="row" id="kinds"></div>
           </div>
           <div class="ofc-box">
-            <label class="box-head"><input type="checkbox" id="ofcOn"><span class="sq"></span>공단 소속기관(지사 등) 함께 보기 <span class="count" id="ofcN"></span></label>
+            <label class="box-head"><input type="checkbox" id="ofcOn"><span class="mk sm mk-ofc" aria-hidden="true"><span>지</span></span>공단 소속기관(지사 등) 함께 보기 <span class="count" id="ofcN"></span></label>
             <div class="row" id="ofcKinds" hidden></div>
           </div>
           <!-- 특진 기관 설정은 필요할 때 펼친다(접혀 있어도 특진 기관 동그라미는 지도에 보인다) -->
           <details class="hear-box" id="hearBox">
-            <summary><span class="dot ring"></span>소음성 난청 특진기관 <span class="count" id="hearN"></span><span class="count" id="hearState"></span></summary>
+            <summary><span class="mk sm mk-hear" aria-hidden="true"><span>청</span></span>소음성 난청 특진기관 <span class="count" id="hearN"></span><span class="count" id="hearState"></span></summary>
             <label class="box-head"><input type="checkbox" id="hearOn" checked>지도에 표시</label>
             <div class="row" id="hKinds"></div>
             <label class="sub"><input type="checkbox" id="hearOnly">특진 기관만 보기</label>
@@ -136,12 +136,12 @@
     <h3>목록에 있으면 지금도 산재 지정의료기관인가요?</h3>
     <p>지정과 해지는 수시로 있습니다. 목록은 기준일 현재 자료이니 방문 전에 병원이나 근로복지공단(1588-0075)에 확인하세요.</p>
     <h3>소음성 난청 특진 기관은 무엇인가요?</h3>
-    <p>소음성 난청 산재 신청 때 청력검사 특별진찰을 의뢰하는 의료기관입니다. 지도에 색 동그라미로 표시되며,
+    <p>소음성 난청 산재 신청 때 청력검사 특별진찰을 의뢰하는 의료기관입니다. 지도에 갈색 테두리 동그라미로 표시되며,
        「소음성 난청 특진기관」을 펼쳐 「특진 기관만 보기」를 고르면 그 기관만 보입니다.</p>
     <h3>재활인증 의료기관과 산재 지정약국도 볼 수 있나요?</h3>
     <p>「재활인증 의료기관만」을 고르면 근로복지공단이 산재보험 재활인증을 한 의료기관만 보입니다. 팝업과 목록에 「재활인증」 표시가 붙습니다. 「산재 지정약국 함께 보기」를 켜면 산재 지정약국이 마름모(◆)로 함께 나옵니다. 약국은 수가 많아 목록에는 50곳까지만 보이고 지도에는 모두 표시됩니다.</p>
     <h3>병원 종류는 어떻게 나눴나요?</h3>
-    <p>원자료에 종류가 없어 기관명으로 추정했습니다(대학병원·의료원, 병원, 요양병원, 의원, 치과, 한방, 기타). 기타는 이름이 「의료법인 ○○의료재단」뿐이라 종류를 알 수 없는 곳과 연구소 등입니다.</p>
+    <p>원자료에 종류가 없어 기관명으로 추정했습니다(대학병원·의료원, 병원, 요양병원, 의원, 치과, 한방, 기타). 지도와 목록의 표식에는 종류의 첫 글자를 넣었습니다(예: 의=의원, 한=한방). 기타는 이름이 「의료법인 ○○의료재단」뿐이라 종류를 알 수 없는 곳과 연구소 등입니다.</p>
     <h2>지역별 산재 지정병원 목록</h2>
     <p class="regions"><a href="r/seoul/">서울</a> · <a href="r/busan/">부산</a> · <a href="r/daegu/">대구</a> · <a href="r/incheon/">인천</a> · <a href="r/gwangju/">광주</a> · <a href="r/daejeon/">대전</a> · <a href="r/ulsan/">울산</a> · <a href="r/sejong/">세종</a> · <a href="r/gyeonggi/">경기</a> · <a href="r/gangwon/">강원</a> · <a href="r/chungbuk/">충북</a> · <a href="r/chungnam/">충남</a> · <a href="r/jeonbuk/">전북</a> · <a href="r/jeonnam/">전남</a> · <a href="r/gyeongbuk/">경북</a> · <a href="r/gyeongnam/">경남</a> · <a href="r/jeju/">제주</a></p>
   </section>
@@ -174,7 +174,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
-<script src="config.js?v=20261222a"></script>
-<script src="app.js?v=20261222a"></script>
+<script src="config.js?v=20261222b"></script>
+<script src="app.js?v=20261222b"></script>
 </body>
 </html>
