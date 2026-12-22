@@ -1,10 +1,11 @@
 // 산재맵(산재보험 지정의료기관 검색지도) — data/hospitals.json(tools/build_data.py 생성)을 읽어 그린다.
-// 표식(2026-12-22): 색·모양 = 찾는 곳(남색 원 산재병원 · 갈색 테두리 원 청력 특진 · 보라 네모 공단 소속기관 · 청록 마름모 약국), 글자 = 종류의 첫 글자.
-// 특진 테두리가 점선이면 지정의료기관 목록에 없는 곳, 알약 모양은 여러 곳(숫자만 = 묶음, 「N곳」 = 같은 건물). 금색은 지도에서 고른 곳에만 쓴다.
+// 표식(2026-12-22): 모양 = 찾는 곳(색 원 산재병원 · 갈색 테두리 원 청력 특진 · 보라 네모 공단 소속기관 · 청록 마름모 약국), 글자 = 종류의 첫 글자.
+// 산재병원의 색은 언제나 종류만 뜻한다(파랑 병원급 · 초록 의원 · 자주 한방 · 청록빛 파랑 치과 · 회색 기타). 묶음은 종류 비율을 테두리 색으로 보인다.
+// 특진 테두리가 점선이면 지정의료기관 목록에 없는 곳, 숫자는 여러 곳(숫자만 = 묶음, 「N곳」 = 같은 건물). 금색은 지도에서 고른 곳에만 쓴다.
 // 출발지·거리·길찾기·브이월드 검색·소속기관 표시는 청력 특진 지도(gj-hearing-clinic-map/index.html)와 같은 방식이다.
 "use strict";
 const VWORLD_KEY = window.VWORLD_KEY || "";
-const VER = "20261222c";  // index.html 의 ?v= 와 같이 올린다(Pages 캐시 10분)
+const VER = "20261222d";  // index.html 의 ?v= 와 같이 올린다(Pages 캐시 10분)
 const HEARING_MAP = "https://gj-hearing-clinic-map.vercel.app/";
 const REPORT = "https://github.com/himnuszkorea/sanjaemap/issues/new";  // 오류 제보 창구
 const SIDO_ORDER = ["서울","부산","대구","인천","광주","대전","울산","세종","경기","강원","충북","충남","전북","전남","경북","경남","제주"];
@@ -52,13 +53,28 @@ const childN = g => g.getAllChildMarkers().reduce((s, m) => s + (m.options.n || 
 let pendingFocus = null;  // ?id= 로 열 때: 묶음에 표식이 다 들어간 뒤 그 기관을 연다(chunkedLoading 은 나눠서 넣는다)
 // 여러 곳 표식(알약 모양) — 글자 수에 맞춰 폭을 정한다
 const pill = (cls, text) => { const w = Math.max(38, 20 + text.length * 8); return L.divIcon({className: "", html: `<div class="mk pill ${cls}">${text}</div>`, iconSize: [w, 28], iconAnchor: [w / 2, 14], popupAnchor: [0, -14]}); };
+// 종류 색 계열: h 병원급(대학병원·병원·요양병원) c 의원 o 한방 d 치과 e 기타 — style.css 의 --g-* 색을 쓴다
+const KGROUP = {"대": "h", "병": "h", "요": "h", "의": "c", "한": "o", "치": "d"};
+const kg = kindName => KGROUP[kindName[0]] || "e";
+// 여러 곳을 종류 비율 테두리로 보이는 표식. groups = 기관마다의 색 계열
+function ring(groups, text){
+  const n = groups.length, w = Math.max(n < 10 ? 34 : n < 100 ? 40 : 46, 22 + text.length * 7);
+  let a = 0;
+  const seg = ["h", "c", "o", "d", "e"].map(k => {
+    const c = groups.filter(g => g === k).length, from = a;
+    a += c / n * 360;
+    return c ? `var(--g-${k}) ${from.toFixed(1)}deg ${a.toFixed(1)}deg` : "";
+  }).filter(Boolean);
+  return L.divIcon({className: "", html: `<div class="ring" style="background:conic-gradient(${seg.join(",")})"><b>${text}</b></div>`,
+                    iconSize: [w, w], iconAnchor: [w / 2, w / 2], popupAnchor: [0, -w / 2]});
+}
 // 한 곳 표식 · 목록 배지: 종류 이름의 첫 글자를 넣는다
 const pin = (cls, ch) => L.divIcon({className: "", html: `<div class="mk ${cls}"><span>${ch}</span></div>`, iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -13]});
 const badge = (cls, ch) => `<span class="mk sm ${cls}" aria-hidden="true"><span>${ch}</span></span>`;
 const hearCls = c => "mk-hear" + (c.desig ? "" : " out");
 const cluster = L.markerClusterGroup({showCoverageOnHover: false, maxClusterRadius: 50, chunkedLoading: true,
   disableClusteringAtZoom: 17,
-  iconCreateFunction: g => pill("mk-hosp", childN(g).toLocaleString()),
+  iconCreateFunction: g => ring(g.getAllChildMarkers().flatMap(m => m.options.groups), childN(g).toLocaleString()),
   chunkProgress: (done, total) => {
     cluster.busy = done < total;
     // 바로 열지 않고 한 박자 미룬다 — 특진 묶음(hcluster)은 이 묶음 다음에 채워진다
@@ -184,7 +200,7 @@ function init(d, rh){
     c.text = norm([c.name, c.addr, c.tel, c.tel.replace(/-/g, ""), c.htel, c.code, c.hk >= 0 ? "특진 청력" : "", c.rehab ? "재활인증" : ""].join("|"));
     if (c.lat == null) return;
     // 팝업은 열 때마다 만든다(출발지에 따라 거리·링크가 바뀐다)
-    if (c.desig) c.marker = L.marker([c.lat, c.lng], {icon: pin("mk-hosp", c.kindName[0]), alt: `${c.name} (${c.kindName})`})
+    if (c.desig) c.marker = L.marker([c.lat, c.lng], {groups: [kg(c.kindName)], icon: pin("mk-hosp g-" + kg(c.kindName), c.kindName[0]), alt: `${c.name} (${c.kindName})`})
       .bindPopup(() => popup(c)).bindTooltip(c.name);
     if (c.hk >= 0) c.hmarker = L.marker([c.lat, c.lng], {icon: pin(hearCls(c), c.hkName[0]), alt: `${c.name} (청력 특진)`})
       .bindPopup(() => popup(c)).bindTooltip("청력 특진 · " + c.name);
@@ -246,7 +262,7 @@ function buildFilters(){
   KINDS.forEach((k, i) => {
     const n = H.filter(c => c.desig && c.kind === i).length;
     if (n) kindBox.insertAdjacentHTML("beforeend",
-      `<label><input type="checkbox" data-kind="${i}" checked>${badge("mk-hosp", k[0])}${esc(k)} ${n.toLocaleString()}</label>`);
+      `<label><input type="checkbox" data-kind="${i}" checked>${badge("mk-hosp g-" + kg(k), k[0])}${esc(k)} ${n.toLocaleString()}</label>`);
   });
   HKINDS.forEach((k, i) => {
     const n = H.filter(c => c.hk === i).length;
@@ -299,10 +315,11 @@ function groupMarker(cs){
   const key = cs.map(c => c.code + (c.asHear ? "h" : "")).join(",");
   let m = grpCache.get(key);
   if (!m) {
-    const h = cs.find(c => c.asHear);
+    const h = cs.find(c => c.asHear), groups = cs.map(c => kg(c.kindName)), text = `${cs.length}곳`;
     m = L.marker([cs[0].lat, cs[0].lng], {
-      n: cs.length, alt: cs.map(c => c.name).join(" · "),
-      icon: pill(h ? "mk-hear" : "mk-hosp", `${cs.length}곳`)
+      n: cs.length, groups, alt: cs.map(c => c.name).join(" · "),
+      // 종류가 섞인 건물은 한 색으로 칠하면 틀리므로 비율 테두리로 보인다
+      icon: h ? pill("mk-hear", text) : groups.every(g => g === groups[0]) ? pill("mk-hosp g-" + groups[0], text) : ring(groups, text)
     }).bindPopup(() => grpPopup(cs), {maxHeight: mobile.matches ? 220 : 360})  // 휴대폰은 지도 높이가 낮다
       .bindTooltip(`같은 위치 ${cs.length}곳 · ` + cs.map(c => c.name).join(" · "));
     m.isHear = !!h;
@@ -366,7 +383,7 @@ function row(c){
   li.tabIndex = 0;
   li.className = (c.asHear ? "hear" : "") + (c.lat == null ? " nogeo" : "");
   const mark = c.asHear ? badge(hearCls(c), c.hkName[0])
-                        : badge("mk-hosp", c.kindName[0]);
+                        : badge("mk-hosp g-" + kg(c.kindName), c.kindName[0]);
   li.innerHTML = `<div class="nm">${mark}${esc(c.name)}` +
     (c.hk >= 0 ? `<span class="tag h">청력 특진 · ${esc(HSHORT[c.hkName] || c.hkName)}</span>` : "") +
     (c.rehab ? `<span class="tag r">재활인증</span>` : "") +

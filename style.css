@@ -1,6 +1,6 @@
 :root{
   --bg:#f6f7f9; --panel:#ffffff; --ink:#1b2a4a; --muted:#5b6578; --line:#dfe3ea;
-  --accent:#1b2a4a; --gold:#c8963e; --warn:#b03a2e;
+  --accent:#1f55b5; --gold:#c8963e; --warn:#b03a2e;
   --hear:#8a5a00; --hearbg:#fbf4e8;
   --o:#6d3fa6; --obg:#f4effa;
 }
@@ -183,10 +183,10 @@ header h1 small{font-size:13px;font-weight:500;color:var(--muted);margin-left:6p
 .km{font-size:13px;font-weight:700}
 .origin input{padding:7px 10px;border:1px solid var(--muted);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
 .go a,.go a.kakao,.go a.naver{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:4px 10px;border:1px solid var(--muted);border-radius:6px;background:var(--panel);color:var(--ink);font-size:13px;white-space:nowrap}
-.go a.tel{border-color:var(--accent);background:var(--accent);color:var(--panel);font-weight:700}
+.go a.tel{border-color:var(--soft);background:var(--soft);color:var(--soft-ink);font-weight:700}
 /* 팝업은 어두운 화면에서도 흰 바탕이라 색을 고정한다 */
 .pop .go a,.pop .go a.kakao,.pop .go a.naver{border-color:#5b6578;background:#fff;color:#1b2a4a}
-.pop .go a.tel{border-color:#1b2a4a;background:#1b2a4a;color:#fff}
+.pop .go a.tel{border-color:#1f55b5;background:#1f55b5;color:#fff}
 .leaflet-container{font-family:inherit}
 .pop .go a,.pop .go a.kakao,.pop .go a.naver{flex:1 1 auto}
 .pop .go a.tel{flex-basis:100%}
@@ -219,7 +219,7 @@ header h1 small{font-size:13px;font-weight:500;color:var(--muted);margin-left:6p
 /* 2026-12-22 표식: 색·모양 = 찾는 곳, 글자 = 종류 첫 글자. 배경지도는 어두운 화면에서도 밝으므로 지도 위 색은 고정한다 */
 .mk{--c:#1b2a4a;--b:#1b2a4a;--t:#fff;position:relative;z-index:0;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--c);border:2px solid var(--b);color:var(--t);font-size:13px;font-weight:700;line-height:1;white-space:nowrap;box-shadow:0 0 0 1.5px #fff,0 1px 4px rgba(0,0,0,.45)}
 .mk.pill{width:100%;height:28px;border-radius:14px}
-.mk-hear{--c:#fff;--b:#8a5a00;--t:#8a5a00}
+.mk-hear{--c:#fff3d6;--b:#8a5a00;--t:#8a5a00}
 .mk-hear.out{border-style:dashed}
 .mk-ofc{--c:#6d3fa6;--b:#6d3fa6;border-radius:5px}
 .mk-ofc.multi::after{content:"";position:absolute;right:-7px;top:-7px;width:8px;height:8px;border-radius:50%;background:#fff;border:2px solid #6d3fa6}
@@ -227,7 +227,7 @@ header h1 small{font-size:13px;font-weight:500;color:var(--muted);margin-left:6p
 .mk-ph:not(.pill){background:none;border-color:transparent;box-shadow:none;font-size:12px}
 .mk-ph:not(.pill)::before{content:"";position:absolute;z-index:-1;inset:1px;border-radius:4px;transform:rotate(45deg);background:var(--c);box-shadow:0 0 0 1.5px #fff,0 1px 4px rgba(0,0,0,.45)}
 .leaflet-marker-icon.sel{z-index:9000!important}
-.sel .mk{--c:#c8963e;--b:#1b2a4a;--t:#1b2a4a}
+.sel .mk.mk.mk{--c:#c8963e;--b:#1b2a4a;--t:#1b2a4a}
 .org-ic{height:24px;border-radius:6px;background:#c23a0b;color:#fff;font-size:13px;font-weight:700;line-height:24px;text-align:center;box-shadow:0 0 0 1.5px #fff,0 1px 4px rgba(0,0,0,.45)}
 /* 목록·필터의 작은 배지 */
 .mk.sm{display:inline-flex;flex:none;width:20px;height:20px;border-width:1.5px;font-size:11px;box-shadow:none}
@@ -242,3 +242,27 @@ header h1 small{font-size:13px;font-weight:500;color:var(--muted);margin-left:6p
   .purpose button{min-height:46px;padding:4px}
   .filters{padding:8px 16px;gap:6px}
 }
+
+/* 2026-12-22 색 보강(B안): 산재병원의 색은 종류만 뜻한다. 묶음·섞인 건물은 종류 비율 테두리(.ring) */
+:root{--g-h:#1f55b5; --g-c:#3b7a1a; --g-o:#a6336f; --g-d:#0a7a9c; --g-e:#5b6578;
+  --soft:#e6eefb; --soft-ink:#1a4896; --p1:#e6eefb; --p1-line:#b9cdf0; --p1-ink:#1f55b5; --p2:#fff3d6; --p2-line:#e6cf97; --p2-ink:#8a5a00; --p3:#f1eafb; --p3-line:#d3c1ee; --p3-ink:#6d3fa6}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--soft:#22345a; --soft-ink:#cfe0ff; --p1:#1d2b49; --p1-line:#38538a; --p1-ink:#9dbdf7; --p2:#33290f; --p2-line:#6b5420; --p2-ink:#e6bd6a; --p3:#2b2140; --p3-line:#57437f; --p3-ink:#c3a8f0;}}
+:root[data-theme="dark"]{--soft:#22345a; --soft-ink:#cfe0ff; --p1:#1d2b49; --p1-line:#38538a; --p1-ink:#9dbdf7; --p2:#33290f; --p2-line:#6b5420; --p2-ink:#e6bd6a; --p3:#2b2140; --p3-line:#57437f; --p3-ink:#c3a8f0;}
+.mk.g-h{--c:var(--g-h);--b:var(--g-h)}
+.mk.g-c{--c:var(--g-c);--b:var(--g-c)}
+.mk.g-o{--c:var(--g-o);--b:var(--g-o)}
+.mk.g-d{--c:var(--g-d);--b:var(--g-d)}
+.mk.g-e{--c:var(--g-e);--b:var(--g-e)}
+.ring{width:100%;height:100%;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 1.5px #fff,0 1px 4px rgba(0,0,0,.45)}
+.ring b{display:flex;align-items:center;justify-content:center;width:calc(100% - 12px);height:calc(100% - 12px);border-radius:50%;background:#fff;color:#1b2a4a;font-size:13px;font-weight:700;white-space:nowrap}
+.sel .ring b{background:#c8963e}
+.purpose [data-purpose=hosp]{background:var(--p1);border-color:var(--p1-line)}
+.purpose [data-purpose=hear]{background:var(--p2);border-color:var(--p2-line)}
+.purpose [data-purpose=ofc]{background:var(--p3);border-color:var(--p3-line)}
+.purpose [data-purpose=hosp] svg{color:var(--p1-ink)}
+.purpose [data-purpose=hear] svg{color:var(--p2-ink)}
+.purpose [data-purpose=ofc] svg{color:var(--p3-ink)}
+/* 고른 목적: 그 목적의 색으로 굵은 테두리 */
+.purpose button[data-purpose=hosp][aria-pressed=true]{border-color:var(--p1-ink);background:var(--p1);box-shadow:inset 0 0 0 1.5px var(--p1-ink)}
+.purpose button[data-purpose=hear][aria-pressed=true]{border-color:var(--p2-ink);background:var(--p2);box-shadow:inset 0 0 0 1.5px var(--p2-ink)}
+.purpose button[data-purpose=ofc][aria-pressed=true]{border-color:var(--p3-ink);background:var(--p3);box-shadow:inset 0 0 0 1.5px var(--p3-ink)}
