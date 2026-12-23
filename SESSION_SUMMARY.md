@@ -40,8 +40,8 @@
 - `tools/build_data.py` — CSV → `data/hospitals.json` · `tools/build_pages.py` — 시도 페이지 17 + `sitemap.xml`
 - `tools/build_extra.py` — API → `data/rehab.json`·`data/pharm.json`(+ `raw/api_*_<날짜>.json`), `fmt_tel`, `--no-geocode` 는 캐시만 · 키 `.env.local` `DATA_GO_KR_KEY`
 - `tools/geocode_cache.json` — 지오코딩 캐시(약국 포함, 커밋함)
-- 소속기관 원천: `C:\claudecode\gj-hearing-clinic-map\fetch_offices.py`(홈페이지 게시판 → `comwel_offices.json`, 손보정 `ADDR`) → 같은 폴더 `build_data.py`(엑셀 없이 = 소속기관만) → `data/clinics.json`. 이 PC 산재맵은 사본 `C:\claudecode\_tmp\claude-code\gj-hearing-clinic-map\data\clinics.json` 을 읽는다(`tools/build_data.py` 의 `HEARING`)
-- `C:\claudecode\himnuszkorea.github.io\index.html` — 루트 안내 화면·네이버/구글 확인 태그
+- 소속기관 원천: 옆 폴더 `gj-hearing-clinic-map/fetch_offices.py`(홈페이지 게시판 → `comwel_offices.json`, 손보정 `ADDR`) → 같은 폴더 `build_data.py`(엑셀 없이 = 소속기관만) → `data/clinics.json`. 이 PC 산재맵은 사본 `gj-hearing-clinic-map/data/clinics.json` 을 읽는다(`tools/build_data.py` 의 `HEARING`)
+- 옆 저장소 `himnuszkorea.github.io/index.html` — 루트 안내 화면·네이버/구글 확인 태그
 
 ## 6. 핵심 판단 및 결정사항
 - 호스팅 GitHub Pages / 탈락: Vercel 하위경로 · 네이버는 루트 저장소 경유(하위 경로 코드 101 거부)
@@ -63,7 +63,7 @@
 - 증상: 구글 서치콘솔 `…/sanjaemap/` 속성 사이트맵 「가져올 수 없음」 / 재현: 10-18·10-21·10-27(`?v=1`) 제출 모두 / 확인: 게시본 200·`application/xml`·파싱 정상 / 페이지는 URL 검사 요청으로 색인돼 실해는 작다
 - 브이월드 지오코더가 대량 요청 중 `Remote end closed connection without response` 를 낸다 — 재실행하면 일부만 살아남(760 중 55). 남은 705곳은 주소 형식 문제로 보임
 - 증상: `tools/build_data.py raw/<csv> --no-geocode` 실행 시 `tools/geocode_cache.json` 이 655줄 줄고 `sitemap.xml` lastmod 가 바뀐다 / 재현: 12-02 / 처리: 둘 다 `git checkout --` 로 되돌리고 커밋 / 원인 미조사(캐시를 이번에 쓴 주소만으로 다시 쓰는 듯 — 확인 필요)
-- Vercel CLI 로그인 만료(12-02 `Missing authentication token`) → 사용자 셸에서 공단 망 CA 환경변수 붙여 `npx.cmd vercel@latest login` 후 해결. 다음에도 같으면 같은 방법
+- Vercel CLI 로그인 만료(12-02 `Missing authentication token`) → 사용자 셸에서 `npx.cmd vercel@latest login` 으로 다시 로그인해 해결. 다음에도 같으면 같은 방법
 
 ## 8. 다음 작업 순서
 1. 사용자가 방문 통계 서비스를 정하면 `index.html` `</body>` 앞에 스크립트 한 줄 넣고 `#about` 안내 한 줄 추가 → 판 올려(`?v=` 3곳 + `app.js` `VER`) 게시
@@ -87,5 +87,5 @@
 - 원본 CSV 는 CP949 · 광주·전남은 「전남광주」 정제 주소 · 지오코더는 수백 건마다 502·연결 끊김(재시도)
 - 네이버 「웹 페이지 수집」은 전체 주소로 · 서치콘솔 URL 검사는 개요 화면 검색 아이콘으로
 - 소속기관 주소 갱신 순서(12-02): 특진지도 `fetch_offices.py` → `build_data.py` → `clinics.json` 을 `_tmp\claude-code\...` 사본으로 복사 → 여기 `tools/build_data.py raw/hospitals_20251231.csv --no-geocode` → 캐시·sitemap 되돌림 → 판 4곳 → `check.py` → 커밋·푸시 → 본 저장소 커밋·푸시 → 특진지도 `deploy.ps1`
-- 이 PC엔 `py` 없음 — `C:\Users\Comwel\AppData\Local\Programs\Python\Python312-nuget\tools\python.exe` + `PYTHONUTF8=1`. 미리보기는 루트 launch.json `산재맵-미리보기`(8782)
+- `py` 가 없는 PC 에선 Python 3.12 를 전체 경로로 실행 + `PYTHONUTF8=1`. 미리보기는 루트 launch.json `산재맵-미리보기`(8782)
 - 사무실 PC 빌드엔 `.env.local`(브이월드 키 + `DATA_GO_KR_KEY`)과 특진 데이터 사본이 필요
