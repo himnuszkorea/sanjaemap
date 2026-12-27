@@ -1,13 +1,12 @@
 # Session Summary
-최종 갱신: 2026-12-27
+최종 갱신: 2026-12-27 12:25 (노트북)
 
 ## 1. 프로젝트 목적
 **산재맵** — 근로복지공단 산재보험 지정의료기관(공공데이터포털 CSV, 6,742곳, 2025-12-31 기준)·소음성 난청 청력 특진 의뢰기관 221곳·공단 소속기관 78곳을
 브이월드 지도에서 찾는 무료 정적 웹페이지. GitHub Pages 공개 https://himnuszkorea.github.io/sanjaemap/ (public `himnuszkorea/sanjaemap`).
 
 ## 2. 현재 상태
-**12-27 판 20261227a 게시(동성 승인)** — 외부 검토 6가지 고침(3절 끝줄). 아래 줄은 그 앞 판 상태.
-12-22 디자인 다섯 판(a~d 다른 PC · e 노트북) 게시 완료 — 현재 판 **20261222e**(fa4f2d1). 게시본에서 정적·375px(29항목)·1280px(28항목) 점검 통과, 콘솔 오류 0.
+현재 판 **20261227a**(29118ee, 12-27 게시). 외부 검토의 「꼭 고칠 것」 6가지를 고쳤다. 게시본에서 정적·375px(29항목)·1280px(28항목) 점검 통과.
 첫 화면: 검색칸이 맨 위(휴대폰 지도 탭 포함) · 목록 자리는 「어디에서 찾으세요?」(내 위치·시도 17) · 특진은 병원 묶음 모서리 「특 N」.
 남은 것은 실제 휴대폰 확인, 쿠키 없는 방문 통계(사용자가 서비스 선택·가입), 검색 노출 관찰.
 
@@ -31,7 +30,8 @@
 - **쿠키 없는 방문 통계(11-18 제안 5)** — 진행: 없음 / 남은 것: 사용자가 서비스 고르고 가입(예: GoatCounter·Cloudflare Web Analytics) → `index.html` 에 스크립트 한 줄 + `#about` 에 「쿠키 없는 방문 집계」 한 줄
 - 실제 휴대폰 확인 — 진행: 브라우저 375px 점검만 통과 / 남은 것(사용자): 「내 위치」 → GPS 권한 창 → 거리순 · 검색칸에 한글 이름 넣고 자판의 검색 키(글자 조합 중 엔터) · 「링크 공유」
 - 검색 노출 관찰 — 진행: 구글·네이버 요청 완료(10-27) / 남은 것: `sitemap.xml?v=1` 상태 재확인 · 색인·순위 관찰
-- (선택) 약국 좌표 실패 705곳 — 주소에 건물명·층이 붙은 경우가 많다. 괄호·층 떼고 재지오코딩하면 일부 살아날 수 있음
+- (선택) 약국 위치 미확인 704곳·「위치 대략」 298곳, 병원 「위치 대략」 13곳 — 12-27 에 괄호·층을 떼고 다시 찾아도 남은 곳이라 원본 주소를 손으로 확인해야 한다
+- 외부 검토의 보완 의견 15가지 — 12-27 범위에서 뺌(동성), 할지 미정
 - (선택) 위치 미확인 지정기관 2곳(파주 교하하나의원·교하제일의원) · 이름만 맞춘 2곳(광명 윤정형외과·대전 드림치과) 전화 확인
 
 ## 5. 주요 파일
@@ -39,8 +39,8 @@
 - `app.js` — `VER` · `init(d, rh)`(재활인증 표시) · `apply()`(필터·묶음·약국 `phit`·목록·`syncUrl`) · `phMarker/phPopup/phRow` · `pharmOn` change(지연 로드) · `setPurpose/presetFilters/locate` · `setTab/fitTo/placeQuick` · 12-22: `ring()`(묶음, 특진 수)·`merged`·`guideOn/guide`·`listAll`·`pick/picked`·`popNote/popOpt`·`qForm` submit
 - `style.css` — 색 토큰(`--ph`·`--rh` 포함, 다크 대응), 휴대폰 `@media (max-width:760px)` 의 `:root[data-tab]` 규칙
 - `tools/check.py` — 게시 전 정적 검사 · `tools/browser-check.js` — playwright 로 돌리는 화면 점검(11-19)
-- `tools/build_data.py` — CSV → `data/hospitals.json` · `tools/build_pages.py` — 시도 페이지 17 + `sitemap.xml`
-- `tools/build_extra.py` — API → `data/rehab.json`·`data/pharm.json`(+ `raw/api_*_<날짜>.json`), `fmt_tel`, `--no-geocode` 는 캐시만 · 키 `.env.local` `DATA_GO_KR_KEY`
+- `tools/build_data.py` — CSV → `data/hospitals.json` · 주소 대조 `same_address()`·`near_enough()`·`is_approx()`, 조회 속도 `pace()` · `tools/build_pages.py` — 시도 페이지 17 + `sitemap.xml`, `dial()`
+- `tools/build_extra.py` — API → `data/rehab.json`·`data/pharm.json`(+ `raw/api_*_<날짜>.json`), `fmt_tel`, `merge_pharm()`, `--no-geocode` 는 캐시만, `--raw YYYYMMDD` 는 저장된 원자료로 다시 만든다 · 키 `.env.local` `DATA_GO_KR_KEY`
 - `tools/geocode_cache.json` — 지오코딩 캐시(약국 포함, 커밋함)
 - 소속기관 원천: 옆 폴더 `gj-hearing-clinic-map/fetch_offices.py`(홈페이지 게시판 → `comwel_offices.json`, 손보정 `ADDR`) → 같은 폴더 `build_data.py`(엑셀 없이 = 소속기관만) → `data/clinics.json`. 이 PC 산재맵은 사본 `gj-hearing-clinic-map/data/clinics.json` 을 읽는다(`tools/build_data.py` 의 `HEARING`)
 - 옆 저장소 `himnuszkorea.github.io/index.html` — 루트 안내 화면·네이버/구글 확인 태그
@@ -66,15 +66,14 @@
 ## 7. 해결되지 않은 문제
 - 브이월드는 몰아서 물으면 몇 분씩 전부 502·끊김으로 돌려준다(12-27 실측) → `pace()` 가 초당 5건으로 묶는다. 여러 생성기를 동시에 돌리지 말 것
 - 증상: 구글 서치콘솔 `…/sanjaemap/` 속성 사이트맵 「가져올 수 없음」 / 재현: 10-18·10-21·10-27(`?v=1`) 제출 모두 / 확인: 게시본 200·`application/xml`·파싱 정상 / 페이지는 URL 검사 요청으로 색인돼 실해는 작다
-- 브이월드 지오코더가 대량 요청 중 `Remote end closed connection without response` 를 낸다 — 재실행하면 일부만 살아남(760 중 55). 남은 705곳은 주소 형식 문제로 보임
-- 증상: `tools/build_data.py raw/<csv> --no-geocode` 실행 시 `tools/geocode_cache.json` 이 655줄 줄고 `sitemap.xml` lastmod 가 바뀐다 / 재현: 12-02 / 처리: 둘 다 `git checkout --` 로 되돌리고 커밋 / 원인 미조사(캐시를 이번에 쓴 주소만으로 다시 쓰는 듯 — 확인 필요)
+- `build_pages.py` 를 돌리면 내용이 같아도 `sitemap.xml` lastmod 가 바뀔 수 있다(12-02). 같은 때 캐시가 655줄 줄던 문제는 12-27 에 고침 — 못 찾은 주소(null)를 버리지 않고, 새로 찾을 것이 없으면 캐시를 쓰지 않는다
 - Vercel CLI 로그인 만료(12-02 `Missing authentication token`) → 사용자 셸에서 `npx.cmd vercel@latest login` 으로 다시 로그인해 해결. 다음에도 같으면 같은 방법
 
 ## 8. 다음 작업 순서
 1. 사용자가 방문 통계 서비스를 정하면 `index.html` `</body>` 앞에 스크립트 한 줄 넣고 `#about` 안내 한 줄 추가 → 판 올려(`?v=` 3곳 + `app.js` `VER`) 게시
 2. 사용자가 실제 휴대폰에서 본 결과(「내 위치」·한글 검색 키·「링크 공유」)를 말하면 `app.js` 의 `locate()`·`qForm` submit 을 고친다
 3. 구글 서치콘솔 「Sitemaps」·「페이지」·「실적」에서 「산재맵」·「산재지도」·「산재병원」 노출 관찰 — 하루 결과로 되돌리지 말 것
-4. (선택) `tools/build_extra.py` 에 주소 괄호·층 떼는 2차 지오코딩을 넣어 약국 705곳 재시도
+4. (선택) `data/hospitals.json` 에서 `approx`=1 인 병원 13곳의 주소를 확인해 `tools/build_data.py` `OVERRIDE` 에 넣는다
 5. 공단 홈페이지 게시판에 부산특고센터 새 주소가 올라오면 `fetch_offices.py` `ADDR` 의 해당 손보정 줄 삭제(그 전엔 유지)
 6. 2027-06-30 이후 새 CSV 갱신 + `build_extra.py` 재실행(약국·재활인증) — 숫자(6,742·221·78·21,547·203)는 `#about`·설명·루트에서 손으로 고친다
 
