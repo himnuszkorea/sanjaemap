@@ -5,7 +5,7 @@
 // 출발지·거리·길찾기·브이월드 검색·소속기관 표시는 청력 특진 지도(gj-hearing-clinic-map/index.html)와 같은 방식이다.
 "use strict";
 const VWORLD_KEY = window.VWORLD_KEY || "";
-const VER = "20261222e";  // index.html 의 ?v= 와 같이 올린다(Pages 캐시 10분)
+const VER = "20261227a";  // index.html 의 ?v= 와 같이 올린다(Pages 캐시 10분)
 const HEARING_MAP = "https://gj-hearing-clinic-map.vercel.app/";
 const REPORT = "https://github.com/himnuszkorea/sanjaemap/issues/new";  // 오류 제보 창구
 const SIDO_ORDER = ["서울","부산","대구","인천","광주","대전","울산","세종","경기","강원","충북","충남","전북","전남","경북","경남","제주"];
@@ -150,12 +150,22 @@ function naverUrl(c){
   const seg = (p, n) => `${merc(p.lat, p.lng).join(",")},${encodeURIComponent(label(n))},,`;
   return `https://map.naver.com/p/directions/${origin ? seg(origin, origin.name) : "-"}/${seg(c, c.name)}/-/car`;
 }
-const telHref = t => "tel:" + String(t).split("-").slice(0, 3).join("").replace(/[^0-9]/g, "");
+// 전화 걸기용 번호. 원자료에 내선(-706)·범위(~5)·자리 모자란 번호가 섞여 있어, 걸 수 있는 것만 돌려주고 아니면 "" (2026-12-27)
+// tools/build_pages.py 의 dial() 과 같은 규칙 — 고치면 둘 다 고친다(check.py 가 비교한다)
+function dial(t){
+  const p = String(t).split(/[~,/]/)[0].split("-").map(s => s.replace(/[^0-9]/g, "")).filter(Boolean);
+  if (/^1[5689]\d\d$/.test(p[1] || "")) p.shift();  // 02-1588-6853 → 1588-6853
+  if (/^1[5689]\d\d$/.test(p[0] || "")) return /^\d{4}$/.test(p[1] || "") ? p[0] + p[1] : "";
+  // 하이픈 자리가 틀려도(032-5000-112) 숫자가 맞으면 건다. 국번이 네 자리면 지역번호가 따로 떨어져 있어야 한다(0432-224-2275 는 자리가 넘친 것)
+  const n = p.slice(0, 3).join("");
+  return /^(02\d{7,8}|0[3-6][1-5]\d{7}|(070|01\d)\d{7,8}|050\d{8,9})$/.test(n) || (/^0[3-6][1-5]$/.test(p[0] || "") && /^\d{11}$/.test(n)) ? n : "";
+}
+const telHref = t => "tel:" + dial(t);
 const routeLinks = c => c.lat == null ? "" :
   `<a class="kakao" href="${esc(kakaoUrl(c))}" target="_blank" rel="noopener">카카오 길찾기</a>` +
   `<a class="naver" href="${esc(naverUrl(c))}" target="_blank" rel="noopener">네이버 길찾기</a>`;
 const goLinks = c =>
-  `<div class="go">${c.tel ? `<a class="tel" href="${esc(telHref(c.tel))}">전화 ${esc(c.tel)}</a>` : ""}${routeLinks(c)}</div>`;
+  `<div class="go">${dial(c.tel) ? `<a class="tel" href="${esc(telHref(c.tel))}">전화 ${esc(c.tel)}</a>` : c.tel ? `<span class="tel-x">전화 확인 필요</span>` : ""}${routeLinks(c)}</div>`;
 
 // 기관 링크(?id=기호) 공유 — 팝업 아래 작은 줄. 기관별 제보 링크는 두지 않는다(목록은 매년 갱신 때 일괄 정리, 10-22 사용자 결정)
 const shareUrl = c => `${location.origin}${location.pathname}?id=${encodeURIComponent(c.code)}`;
@@ -203,7 +213,7 @@ function init(d, rh){
     c.kindName = KINDS[c.kind];
     c.hkName = c.hk >= 0 ? HKINDS[c.hk] : "";
     c.sortName = c.name.replace(/^\s*([(（][^)）]*[)）]\s*)+/, "");  // '(의료법인)…' 같은 머리 괄호는 정렬에서 뺀다
-    c.text = norm([c.name, c.addr, c.tel, c.tel.replace(/-/g, ""), c.htel, c.code, c.hk >= 0 ? "특진 청력" : "", c.rehab ? "재활인증" : ""].join("|"));
+    c.text = norm([c.name, c.addr, c.tel, c.tel.replace(/-/g, ""), c.code, c.hk >= 0 ? "특진 청력" : "", c.rehab ? "재활인증" : ""].join("|"));
     if (c.lat == null) return;
     // 팝업은 열 때마다 만든다(출발지에 따라 거리·링크가 바뀐다)
     if (c.desig) c.marker = L.marker([c.lat, c.lng], {groups: [kg(c.kindName)], icon: pin("mk-hosp g-" + kg(c.kindName), c.kindName[0]), alt: `${c.name} (${c.kindName})`})
@@ -231,9 +241,10 @@ function init(d, rh){
   });
 
   $("foot").innerHTML =
-    `개인이 공공데이터로 만든 비공식 참고용 지도(근로복지공단 공식 서비스 아님) · ` +
+    `개인이 만든 비공식 참고용 지도(근로복지공단 공식 서비스 아님) · 자료: ` +
     `「근로복지공단 산재보험 지정의료기관 현황정보」(${esc(META.asof)} 기준, <a href="https://www.data.go.kr/data/3044320/fileData.do" target="_blank" rel="noopener">공공데이터포털</a>), ` +
-    `재활인증·지정약국은 같은 포털 「근로복지공단_산재병원 의료 현황정보」${RMETA ? `(${esc(RMETA.fetched)} 받음)` : ""} · ` +
+    `재활인증·지정약국은 같은 포털 「근로복지공단_산재병원 의료 현황정보」${RMETA ? `(${esc(RMETA.fetched)} 받음)` : ""}, ` +
+    `소음성 난청 특진 의뢰기관은 포털 공개 자료가 아닌 ${esc(META.hearing_asof)} 현황에서 기관명·주소·전화번호만 실었습니다 · ` +
     `거리는 출발지에서의 직선거리입니다 · 배경지도 © 국토교통부 브이월드 · ` +
     `<a href="${REPORT}" target="_blank" rel="noopener">오류 제보</a>`;
   buildFilters();
@@ -249,9 +260,10 @@ function init(d, rh){
   const target = P.get("id") && H.find(c => c.code === P.get("id"));
   if (target && target.lat == null) $("q").value = target.code;  // 위치 미확인 기관은 목록으로 보여 준다
   else if (target) pendingFocus = target;
-  // ?id= 로 열 때는 전국 맞춤을 하지 않는다 — 맞춤 애니메이션이 끝나며 기관으로 옮긴 화면을 되돌린다
+  // ?id= 로 열 때는 전국 맞춤을 하지 않는다 — 맞춤 애니메이션이 끝나며 기관으로 옮긴 화면을 되돌린다.
+  // pendingFocus 로 가르면 안 된다: 표식이 한 번에 다 실리면 apply 안에서 이미 비워진다(휴대폰에서 링크가 안 열리던 원인, 2026-12-27)
   if ((sidoSel.value || $("q").value) && !pendingFocus) apply();
-  else { apply(false); if (!pendingFocus) fitTo(allBounds); }
+  else { apply(false); if (!target || target.lat == null) fitTo(allBounds); }
   // 세부 필터: 접어 둔다 — PC 첫 화면에 병원 목록이 바로 보이게(2026-12-22). 고른 조건은 접힌 줄에 표시된다.
   // 휴대폰은 주소로 지역을 받았으면 펼친다
   $("more").open = mobile.matches && !!sidoSel.value;
@@ -303,6 +315,9 @@ const popOpt = () => ({maxHeight: mobile.matches ? Math.max(200, map.getSize().y
 // 같은 좌표(같은 건물)의 기관들 — 표식 하나에 모아 차례로 보인다
 const grpPopup = cs => `<div class="pop"><div class="grp-head">● 같은 위치 ${cs.length}곳</div>` +
   cs.map(c => `<div class="grp-item" data-code="${esc(c.code)}">${popBody(c)}${subLinks(c)}</div>`).join("") + `<div class="pop-foot">${popNote()}</div></div>`;
+// 원자료 주소를 지도에서 못 찾아 가까운 주소에 찍은 곳 — 길찾기가 어긋날 수 있다고 알린다(2026-12-27)
+const approxRow = c => c.approx ? `<tr><td>위치</td><td>대략의 위치입니다 · 길찾기 전에 주소를 확인하세요</td></tr>` : "";
+const geoTag = c => c.lat == null ? `<span class="tag w">위치 미확인</span>` : c.approx ? `<span class="tag w">위치 대략</span>` : "";
 function popBody(c){
   const d = kmFrom(c);
   const hearHead = c.hk >= 0
@@ -312,8 +327,8 @@ function popBody(c){
    <tr><td>산재 지정</td><td>${c.desig ? `지정의료기관 · ${esc(c.kindName)} <span style="color:#5b6578">(이름 기준 추정)</span>`
                                           : `<span style="color:#5b6578">지정의료기관 목록(${esc(META.asof)})에는 없음</span>`}</td></tr>
    <tr><td>주소</td><td>${c.zip ? `(${esc(c.zip)}) ` : ""}${esc(c.addr)}</td></tr>
-   ${c.tel ? "" : `<tr><td>전화</td><td>자료 없음</td></tr>`}
-   ${c.htel ? `<tr><td>특진 연락처</td><td><a href="${esc(telHref(c.htel))}">${esc(c.htel)}</a></td></tr>` : ""}
+   ${approxRow(c)}
+   ${dial(c.tel) ? "" : `<tr><td>전화</td><td>${c.tel ? `원자료 번호(${esc(c.tel)})로는 걸 수 없어 확인이 필요합니다` : "자료 없음"}</td></tr>`}
    ${c.rehab ? `<tr><td>재활인증</td><td>산재보험 재활인증 의료기관 <span style="color:#5b6578">(${esc(c.rehab)})</span></td></tr>` : ""}
    ${c.code ? `<tr><td>기호</td><td>${esc(c.code)}</td></tr>` : ""}
    ${d != null ? `<tr><td>거리</td><td>출발지에서 직선 ${fmtKm(d)}</td></tr>` : ""}
@@ -434,7 +449,7 @@ function row(c){
     (c.hk >= 0 ? `<span class="tag h">청력 특진 · ${esc(HSHORT[c.hkName] || c.hkName)}</span>` : "") +
     (c.rehab ? `<span class="tag r">재활인증</span>` : "") +
     (c.desig ? `<span class="tag">${esc(c.kindName)}</span>` : `<span class="tag">산재 지정 목록 외</span>`) +
-    `${c.lat == null ? `<span class="tag w">위치 미확인</span>` : ""}${c.km != null ? `<span class="km">${fmtKm(c.km)}</span>` : ""}</div>
+    `${geoTag(c)}${c.km != null ? `<span class="km">${fmtKm(c.km)}</span>` : ""}</div>
     <div class="ad">${esc(c.addr)}</div>${goLinks(c)}`;
   li.onclick = e => { if (!e.target.closest("a")) focus(c); };
   li.onkeydown = e => { if (e.key === "Enter" && e.target === li) focus(c); };
@@ -454,7 +469,7 @@ function phRow(p){
   const li = document.createElement("li");
   li.className = "ph"; li.tabIndex = 0;
   li.innerHTML = `<div class="nm">${badge("mk-ph", "약")}${esc(p.name)} <span class="tag p">지정약국</span>` +
-    `${p.lat == null ? `<span class="tag w">위치 미확인</span>` : ""}${p.km != null ? `<span class="km">${fmtKm(p.km)}</span>` : ""}</div>
+    `${geoTag(p)}${p.km != null ? `<span class="km">${fmtKm(p.km)}</span>` : ""}</div>
     <div class="ad">${esc(p.addr)}</div>${goLinks(p)}`;
   li.onclick = e => { if (!e.target.closest("a")) focus(p); };
   li.onkeydown = e => { if (e.key === "Enter" && e.target === li) focus(p); };
@@ -462,6 +477,7 @@ function phRow(p){
 }
 const phPopup = p => `<div class="pop"><div class="ph-head">◆ 산재 지정약국</div><h3>${esc(p.name)}</h3><table>
    <tr><td>주소</td><td>${esc(p.addr)}</td></tr>
+   ${approxRow(p)}
    <tr><td>전화</td><td>${p.tel ? esc(p.tel) : "자료 없음"}</td></tr>
    ${kmFrom(p) != null ? `<tr><td>거리</td><td>출발지에서 직선 ${fmtKm(kmFrom(p))}</td></tr>` : ""}
   </table>${goLinks(p)}<div class="pop-sub">근로복지공단 「산재지정 약국 찾기」(${esc(PH.meta.fetched)} 받음)</div></div>`;

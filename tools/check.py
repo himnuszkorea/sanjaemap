@@ -11,7 +11,9 @@
   4. 주소      시도 slug 17개·sitemap.xml 이 그대로인가(공모전 원고에 주소가 실렸다 — 바꾸지 말 것)
   5. 지울 수 없는 것  구글·네이버 확인 태그 · 하단 비공식 문구 · 루트에 자동 넘김이 다시 들어오지 않았나
   6. 키        .env.local 의 값이 git 이 올릴 파일 어디에도 없는가 · config.js 에는 브이월드 키 하나뿐인가
-  7. 문법      node 가 있으면 app.js 문법 검사(node --check)
+  7. 위치      약국·병원의 시도가 주소와 맞고, 주소가 다른 좌표에는 「위치 대략」 표시가 붙어 있는가
+  8. 전화      app.js 와 build_pages.py 의 전화 규칙이 같은가 · 특진 목록에 휴대전화가 없는가
+  9. 문법      node 가 있으면 app.js 문법 검사(node --check)
 """
 import json
 import re
@@ -24,7 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT.parent / "himnuszkorea.github.io"   # 루트 사이트(같은 PC 에 있을 때만 검사)
 sys.path.insert(0, str(ROOT / "tools"))
-from build_pages import SIDO, BASE  # noqa: E402 — slug 의 단일 원본
+from build_data import CACHE, clean, is_approx, region  # noqa: E402
+from build_pages import SIDO, BASE, dial  # noqa: E402 — slug 의 단일 원본
 
 GOOGLE_TAG = "9H2Zevn35TsmGJkGda8l3bd3kjGedwvUifgGAZlFWgs"
 NAVER_TAG = "bf1c7e44def9676c2714d93414ff11459d35865f"
@@ -159,7 +162,43 @@ else:
 cfg = read(ROOT / "config.js")
 ok(re.findall(r"window\.(\w+)\s*=", cfg) == ["VWORLD_KEY"], "[키] config.js 에 VWORLD_KEY 말고 다른 값이 있음")
 
-# 7. 문법 ────────────────────────────────────────────────
+# 7. 위치 ────────────────────────────────────────────────
+geo = json.loads(read(CACHE))
+spaced = {re.sub(r"\s+", " ", k).strip(): (k, v) for k, v in geo.items() if v}  # OVERRIDE 는 원문 빈칸 그대로 찾는다
+for name, d in (("hospitals", H), ("pharm", P)):
+    ix = {f: i for i, f in enumerate(d["meta"]["fields"])}
+    wrong_sido, unmarked = [], []
+    for r in d["rows"]:
+        addr = r[ix["addr"]]
+        s = region(clean(addr))[0]
+        if s and s != r[ix["sido"]] and r[ix["sgg"]] != "군위군":
+            wrong_sido.append(r[ix["name"]])
+        if name == "hospitals" and not r[ix["desig"]]:
+            continue  # 특진만 하는 곳은 특진 지도의 좌표를 쓴다
+        pt = spaced.get(addr)
+        if pt and r[ix["lat"]] is not None and bool(r[ix["approx"]]) != is_approx(*pt):
+            unmarked.append(r[ix["name"]])
+    ok(not wrong_sido, f"[위치] {name}.json 주소와 시도가 다른 행 {len(wrong_sido)}개: {wrong_sido[:5]}")
+    ok(not unmarked, f"[위치] {name}.json 주소 대조와 「위치 대략」 표시가 다른 행 {len(unmarked)}개: {unmarked[:5]} — 자료를 다시 만들 것")
+ph_sido = Counter(r[P["meta"]["fields"].index("sido")] for r in P["rows"])
+ok(all(ph_sido[s] >= 50 for s, _, _ in SIDO), f"[위치] 약국이 50곳도 안 되는 시도가 있음: {dict(ph_sido)}")
+
+# 8. 전화 ────────────────────────────────────────────────
+ok("htel" not in Fh, "[전화] 특진 연락처(htel) 칸이 다시 들어감 — 직통일 수 있어 싣지 않기로 함(12-27)")
+Ft, Fhk = Fh.index("tel"), Fh.index("hk")
+mob = [r[1] for r in H["rows"] if r[Fhk] >= 0 and re.match(r"\s*01\d", r[Ft])]
+ok(not mob, f"[전화] 특진 기관에 휴대전화 번호가 있음: {mob}")
+node = shutil.which("node")
+if node:
+    tels = sorted({r[Ft] for r in H["rows"] if r[Ft]} | {r[2] for r in P["rows"] if r[2]})
+    fn = re.search(r"^function dial\(t\)\{.*?^\}", app, re.S | re.M)
+    if ok(fn, "[전화] app.js 에서 dial() 을 못 찾음"):
+        js = fn[0] + ";let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.stringify(JSON.parse(s).map(dial))))"
+        got = json.loads(subprocess.run([node, "-e", js], input=json.dumps(tels), capture_output=True, text=True, encoding="utf-8").stdout or "[]")
+        diff = [t for t, g in zip(tels, got) if g != dial(t)]
+        ok(len(got) == len(tels) and not diff, f"[전화] app.js 와 build_pages.py 의 dial() 결과가 다름: {diff[:5]}")
+
+# 9. 문법 ────────────────────────────────────────────────
 node = shutil.which("node")
 if node:
     r = subprocess.run([node, "--check", str(ROOT / "app.js")], capture_output=True, text=True, encoding="utf-8")

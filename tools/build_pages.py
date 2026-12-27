@@ -63,12 +63,25 @@ footer{margin:32px 0 16px;font-size:12px;color:var(--muted)}
 """
 
 
+def dial(t):
+    """전화 걸기용 번호. 걸 수 없는 번호는 "". 화면의 app.js dial() 과 같은 규칙 — 고치면 둘 다 고친다."""
+    p = [x for x in (re.sub(r"[^0-9]", "", s) for s in re.split(r"[~,/]", t)[0].split("-")) if x]
+    rep = r"1[5689]\d\d"
+    if len(p) > 1 and re.fullmatch(rep, p[1]):
+        p = p[1:]
+    if p and re.fullmatch(rep, p[0]):
+        return p[0] + p[1] if len(p) > 1 and re.fullmatch(r"\d{4}", p[1]) else ""
+    n = "".join(p[:3])
+    ok = (re.fullmatch(r"02\d{7,8}|0[3-6][1-5]\d{7}|(070|01\d)\d{7,8}|050\d{8,9}", n)
+          or (p and re.fullmatch(r"0[3-6][1-5]", p[0]) and re.fullmatch(r"\d{11}", n)))
+    return n if ok else ""
+
+
 def tel_link(t):
-    """휴대폰에서 바로 걸리게 — 화면의 app.js telHref 와 같은 규칙(내선 등 넷째 토막은 뺀다)."""
+    """휴대폰에서 바로 걸리게. 걸 수 없는 번호는 링크 없이 그대로 보인다."""
     if not t:
         return ""
-    digits = re.sub(r"[^0-9]", "", "".join(t.split("-")[:3]))
-    return f'<a href="tel:{digits}">{escape(t)}</a>' if digits else escape(t)
+    return f'<a href="tel:{dial(t)}">{escape(t)}</a>' if dial(t) else f'{escape(t)} <span class="out">확인 필요</span>'
 
 
 def page(sido, slug, full, rows, meta, kinds, hkinds):
@@ -167,19 +180,22 @@ def page(sido, slug, full, rows, meta, kinds, hkinds):
         for r in lst:
             kind = escape(kinds[r["kind"]]) if r["desig"] else '<span class="out">지정 목록 밖</span>'
             hear = "특진(" + escape(HSHORT.get(hkinds[r["hk"]], hkinds[r["hk"]])) + ")" if r["hk"] >= 0 else ""
-            tel = tel_link(r["tel"]) + (f" · 특진 {tel_link(r['htel'])}" if r["htel"] else "")
+            tel = tel_link(r["tel"])
             # 기관별 「지도」 — 산재맵이 ?id=기호 로 그 기관 팝업을 연다(위치 미확인은 목록으로)
             # 기호가 없는 기관(build_data.py EXTRA_HEARING)은 ?q=이름 으로 연다
             pin = f'id={quote(r["code"])}' if r["code"] else f'q={quote(r["name"])}'
             name = (f'{escape(r["name"])} <a class="pin" href="../../?{pin}">지도</a>' if r["lat"] is not None
                     else f'{escape(r["name"])} <span class="out">위치 미확인</span>')
+            if r["lat"] is not None and r["approx"]:
+                name += ' <span class="out">위치 대략</span>'
             out.append(f'<tr><td>{name}</td><td class="kind">{kind}</td><td>{escape(r["addr"])}</td>'
                        f'<td class="tel">{tel}</td><td class="hear">{hear}</td></tr>')
         out.append("</tbody></table></div>")
     out.append('<nav aria-label="다른 지역">다른 지역: ' + " · ".join(
         (f"<strong>{k}</strong>" if s == slug else f'<a href="../{s}/">{k}</a>') for k, s, _ in SIDO) + "</nav>")
-    out.append(f"""<footer>개인이 공공데이터로 만든 참고용 목록이며 근로복지공단 공식 서비스가 아닙니다 ·
+    out.append(f"""<footer>개인이 만든 참고용 목록이며 근로복지공단 공식 서비스가 아닙니다 ·
 자료: 공공데이터포털 <a href="{SRC_URL}">근로복지공단 산재보험 지정의료기관 현황정보</a>({asof} 기준) ·
+소음성 난청 특진 의뢰기관은 포털 공개 자료가 아닌 {hasof} 현황에서 기관명·주소·전화번호만 실었습니다 ·
 종류는 원자료에 없어 기관명으로 추정했습니다 · <a href="../../">산재맵 지도</a></footer>
 </main>
 </body>

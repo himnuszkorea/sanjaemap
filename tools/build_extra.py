@@ -1,6 +1,7 @@
 """산재지정 약국 · 재활인증의료기관(공공데이터포털 오픈API) → data/rehab.json · data/pharm.json
 
-사용: py -3 tools/build_extra.py [--no-geocode]
+사용: py -3 tools/build_extra.py [--no-geocode] [--raw YYYYMMDD]
+- --raw: API 를 부르지 않고 raw/api_*_<날짜>.json 으로 다시 만든다(같은 원자료로 규칙만 고쳤을 때).
 - 원본: 공공데이터포털 「근로복지공단_산재병원 의료 현황정보」(data.go.kr/data/15058644, 이용허락 제한 없음)
   · 산재지정 약국 찾기 조회        getSjJijeongyakgukChakgiList   (hospitalNm·addr·tel·faxTel·gwanriJisaCd·jisaNm)
   · 산재지정 재활인증의료기관 현황  getSjBoheomJhCftHptPstateList  (hospitalNo·hospitalNm·gtCdNm1·addr·tel·…)
@@ -18,7 +19,8 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_data import CACHE, ROOT, clean, ctx, geocode, in_korea, load_key, region  # noqa: E402
+from build_data import (CACHE, ROOT, clean, ctx, geocode, in_korea, is_approx, load_key, needs_lookup, parcel_core,  # noqa: E402
+                        region, road_core)
 
 BASE = "https://apis.data.go.kr/B490001/sjHptMcalPstateInfoService/"
 OPS = {"pharm": "getSjJijeongyakgukChakgiList", "rehab": "getSjBoheomJhCftHptPstateList"}
@@ -79,11 +81,36 @@ def fetch(op, key, rows=1000):
         page += 1
 
 
-def main(no_geocode=False):
-    key = api_key()
-    today = date.today().isoformat()
+def merge_pharm(rows):
+    """같은 약국이 여러 번 든 것을 한 줄로 합친다 — 이름·시군구·읍면·건물(도로명+번호 또는 번지)이 같고 전화도 같은 것만.
+    전화가 다르면 다른 약국일 수 있어 그대로 둔다. 전화가 빈 줄은 그 묶음의 전화가 하나뿐일 때만 합친다."""
+    F_TEL, F_LAT, F_APPROX = 2, 5, 7
+    groups = {}
+    for r in rows:
+        town = re.search(r"(?<!\S)\S+[읍면](?!\S)", r[1])
+        place = road_core(r[1]) or parcel_core(r[1]) or re.sub(r"\s", "", r[1])
+        groups.setdefault((re.sub(r"\s", "", r[0]), r[3], r[4], town and town[0], place), []).append(r)
+    out = []
+    for g in groups.values():
+        tels = list(dict.fromkeys(r[F_TEL] for r in g if r[F_TEL]))
+        by_tel = {}
+        for r in g:
+            by_tel.setdefault(r[F_TEL] or (tels[0] if len(tels) == 1 else ""), []).append(r)
+        for tel, same in by_tel.items():
+            # 대표 줄: 좌표가 확실한 것 → 주소가 자세한 것(호수까지 적힌 것)
+            best = min(same, key=lambda r: (r[F_LAT] is None, r[F_APPROX], -len(r[1])))
+            out.append([*best[:F_TEL], tel, *best[F_TEL + 1:]])
+    return out
+
+
+def main(no_geocode=False, raw_day=None):
+    key = None if raw_day else api_key()
+    today = f"{raw_day[:4]}-{raw_day[4:6]}-{raw_day[6:]}" if raw_day else date.today().isoformat()
     data = {}
     for name, op in OPS.items():
+        if raw_day:
+            data[name] = json.loads((ROOT / "raw" / f"api_{name}_{raw_day}.json").read_text(encoding="utf-8"))
+            continue
         items, total = fetch(op, key)
         if len(items) != total:
             sys.exit(f"{op}: 받은 {len(items)}건 ≠ totalCount {total}")
@@ -94,12 +121,13 @@ def main(no_geocode=False):
         print(f"{name}: {total}건 · 칸 {sorted(items[0]) if items else '-'}", flush=True)
 
     cache = json.loads(CACHE.read_text(encoding="utf-8")) if CACHE.exists() else {}
-    cache = {k: v for k, v in cache.items() if v}
     addrs = [re.sub(r"\s+", " ", it.get("addr", "")).strip() for v in data.values() for it in v]
-    todo = [] if no_geocode else list(dict.fromkeys(a for a in addrs if a and a not in cache))
+    todo = [] if no_geocode else list(dict.fromkeys(a for a in addrs if a and needs_lookup(a, cache)))
+    if raw_day:  # 같은 원자료로 다시 만들 때는 전에 못 찾은 주소를 또 묻지 않는다(새로 받을 때 다시 찾는다)
+        todo = [a for a in todo if cache.get(a) or a not in cache]
     print(f"새로 찾을 주소 {len(todo)}개", flush=True)
     if todo:
-        vkey, lock, errors = load_key(), threading.Lock(), []
+        vkey, lock, errors, done = load_key(), threading.Lock(), [], [0]
 
         def work(a):
             try:
@@ -110,10 +138,11 @@ def main(no_geocode=False):
                 return
             with lock:
                 cache[a] = pt
-                if len(cache) % 100 == 0:
+                done[0] += 1
+                if done[0] % 50 == 0:
                     CACHE.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
         try:
-            with ThreadPoolExecutor(4) as ex:
+            with ThreadPoolExecutor(6) as ex:
                 list(ex.map(work, todo))
         finally:
             CACHE.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -127,13 +156,15 @@ def main(no_geocode=False):
         sido, sgg = region((pt or {}).get("refined") or clean(a))
         if not sido:
             sido, sgg = region(clean(a))
-        return a, sido, sgg, (round(pt["lat"], 6) if ok else None), (round(pt["lng"], 6) if ok else None)
+        approx = int(bool(ok) and is_approx(a, pt))
+        return a, sido, sgg, (round(pt["lat"], 6) if ok else None), (round(pt["lng"], 6) if ok else None), approx
 
-    pharm, pfail = [], 0
+    pharm = []
     for it in data["pharm"]:
-        a, sido, sgg, lat, lng = place(it)
-        pfail += lat is None
-        pharm.append([it.get("hospitalNm", ""), a, fmt_tel(it.get("tel")), sido, sgg, lat, lng])
+        a, sido, sgg, lat, lng, approx = place(it)
+        pharm.append([it.get("hospitalNm", ""), a, fmt_tel(it.get("tel")), sido, sgg, lat, lng, approx])
+    raw_n, pharm = len(pharm), merge_pharm(pharm)
+    pfail = sum(r[5] is None for r in pharm)
     # 재활인증: 지정의료기관 목록과 기호(hospitalNo ↔ 의료기관기호)로 맞춘다. 맞으면 화면은 그 기관에 표시만 붙인다.
     hcodes = set()
     if HOSP.exists():
@@ -142,7 +173,7 @@ def main(no_geocode=False):
         hcodes = {r[ci] for r in h["rows"]}
     rehab, rmatch, rfail = [], 0, 0
     for it in data["rehab"]:
-        a, sido, sgg, lat, lng = place(it)
+        a, sido, sgg, lat, lng, _ = place(it)
         code = it.get("hospitalNo", "")
         rmatch += code in hcodes
         rfail += lat is None
@@ -151,10 +182,10 @@ def main(no_geocode=False):
     dump = lambda p, o: p.write_text(json.dumps(o, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     dump(OUT_R, {"meta": {"source": src, "fetched": today, "count": len(rehab), "matched": rmatch,
                           "fields": ["code", "name", "gtype", "addr", "tel", "sido", "sgg", "lat", "lng"]}, "rows": rehab})
-    dump(OUT_P, {"meta": {"source": src, "fetched": today, "count": len(pharm), "geocoded": len(pharm) - pfail,
-                          "fields": ["name", "addr", "tel", "sido", "sgg", "lat", "lng"]}, "rows": pharm})
+    dump(OUT_P, {"meta": {"source": src, "fetched": today, "count": len(pharm), "raw_count": raw_n, "geocoded": len(pharm) - pfail,
+                          "fields": ["name", "addr", "tel", "sido", "sgg", "lat", "lng", "approx"]}, "rows": pharm})
     print(f"rehab.json {OUT_R.stat().st_size // 1024}KB · 재활인증 {len(rehab)}(지정 목록 기호 일치 {rmatch}, 좌표 실패 {rfail})")
-    print(f"pharm.json {OUT_P.stat().st_size // 1024}KB · 약국 {len(pharm)}(좌표 실패 {pfail})")
+    print(f"pharm.json {OUT_P.stat().st_size // 1024}KB · 약국 {len(pharm)}(원자료 {raw_n}줄, 위치 대략 {sum(r[7] for r in pharm)}, 좌표 실패 {pfail})")
     for r in rehab:
         if r[0] not in hcodes:
             print("  재활인증 중 지정 목록에 없는 기관:", r[1], r[3])
@@ -163,4 +194,4 @@ def main(no_geocode=False):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    main("--no-geocode" in sys.argv[1:])
+    main("--no-geocode" in sys.argv[1:], sys.argv[sys.argv.index("--raw") + 1] if "--raw" in sys.argv else None)

@@ -25,7 +25,7 @@ ctx = ssl.create_default_context()
 ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
 ctx.set_ciphers("DEFAULT:@SECLEVEL=0")  # 공단 망 TLS 인터셉트 CA 키가 짧다
 
-SIDO = {"서울시": "서울특별시", "전남광주": "광주광역시"}  # 원본 표기 → 지오코더가 아는 표기
+SIDO = {"서울시": "서울특별시", "전남광주": "전남광주통합특별시"}  # 원본 표기 → 지오코더가 아는 표기
 OVERRIDE = {
     "서울 동작구 신대방2동 시립보라매병원": "서울특별시 동작구 보라매로5길 20",
     "울산 동구 방어진순환도로 877 (전하동)": "울산광역시 동구 대학병원로 25",
@@ -55,7 +55,7 @@ SIDO_SHORT = {
     "충북": "충북", "충청북도": "충북", "충남": "충남", "충청남도": "충남",
     "전북": "전북", "전라북도": "전북", "전북특별자치도": "전북", "전남": "전남", "전라남도": "전남",
     "경북": "경북", "경상북도": "경북", "경남": "경남", "경상남도": "경남",
-    "제주": "제주", "제주도": "제주", "제주특별자치도": "제주", "전남광주": "광주",  # 특진 현황의 광주 표기
+    "제주": "제주", "제주도": "제주", "제주특별자치도": "제주",  # 「전남광주」는 region() 이 구 이름으로 가른다
 }
 # 특진 현황(2026-10-07)보다 뒤에 추가된 청력검사 전문 의료기관 — 특진 지도 데이터에 없어 여기서 더한다.
 # 좌표는 같은 건물(드림프라자)의 지정기관 「공감 정신건강의학과」(1022933) 좌표. 기호는 모른다(빈칸 → 링크 공유 버튼 없음).
@@ -79,6 +79,8 @@ def clean(addr):
     head, _, rest = a.partition(" ")
     a = f"{SIDO.get(head, head)} {rest}".strip()
     a = re.sub(r"((?:로|길)\d+번길)(\d)", r"\1 \2", a)  # '심곡로100번길25' → '심곡로100번길 25'
+    a = re.sub(r"(로|길)(\d+(?:-\d+)?)(?=\s|,|\(|$)", r"\1 \2", a)  # '성남대로1237' → '성남대로 1237'(안 띄우면 1237번길로 찾는다)
+    a = re.sub(r"(?<![\d-])0*(\d+)-0+(?=\s|,|\(|$)", r"\1", a)  # '수정로 341-0' → '341', '00644-00000' → '644'
     return a
 
 
@@ -92,39 +94,164 @@ def candidates(addr):
 
 
 def candidates_one(a):
-    yield a
     no_paren = re.sub(r"\s*\(.*?\)\s*", " ", a).strip()
-    if no_paren != a:
-        yield no_paren
-    m = re.match(r"(.+?(?:로|길)\s?\d+(?:-\d+)?)", no_paren)  # 도로명+건물번호까지만
+    # 도로명+건물번호까지만. 번호 뒤가 끊기는 곳에서만 자른다 — 「삼전로13길 22」를 「삼전로13」에서 자르면
+    # 브이월드가 다른 집을 찾아 준다(2026-12-27 고침)
+    m = re.match(r"(.+?(?:로|길)\s?(?:지하\s?)?\d+(?:-\d+)?)(?=\s|,|$)", no_paren)
     if m and m.group(1) != no_paren:
         yield m.group(1)
+    # 지번: 「구로4동 735-26호」 → 「구로동 735-26」, 「254번지 337호」 → 「254-337」
+    p = parcel_core(a)
+    if p and not road_core(a):
+        head = PARCEL.split(parcel_text(a))[0].strip()
+        yield f"{head} {p[0]} {p[1]}{p[2]}"
+    yield a
+    yield no_paren
     yield re.sub(r"번지.*$", "", no_paren).strip()  # 지번: '번지' 제거
 
 
+def loose_candidates(addr):
+    """맞는 주소를 못 찾았을 때만 쓰는 후보 — 같은 길의 가까운 집이 나온다. 결과는 「위치 대략」이다."""
+    for a in candidates(addr):
+        m = re.match(r"(.+?(?:로|길)\s?\d+(?:-\d+)?)", re.sub(r"\s*\(.*?\)\s*", " ", a).strip())
+        if m:
+            yield m.group(1)
+
+
+ROAD = re.compile(r"([가-힣A-Za-z\d.]*(?:로|길))\s?(지하\s?)?(\d+(?:-\d+)?)(?=\s|,|$|번지|호)")
+PARCEL = re.compile(r"(?<!\S)([가-힣\d.,]+(?:동|리|가))\s?(산\s?)?(\d+(?:-\d+)?)(?=\s|,|$|번지|호)")
+
+
+def road_core(a):
+    """주소 → (도로명, 건물번호). 「…로 6번길 12」는 「…로6번길 12」와 같게 본다. 도로명 주소가 아니면 None."""
+    a = re.sub(r"\s+", " ", re.sub(r"[·ㆍ]", "", re.sub(r"\s*\(.*?\)", " ", a)))
+    a = re.sub(r"(?<=\d)\s+(?=(?:번|가)?길\s?\d)", "", a)
+    a = re.sub(r"(?<=[로길])\s+(?=\d+(?:번|가)?길)", "", a)
+    m = ROAD.search(a)
+    return (m[1], m[3]) if m else None
+
+
+def parcel_text(a):
+    a = re.sub(r"(\S+동)\s?\((\S+동)\)(?=\s*\d)", r"\2", a)  # 「공릉2동(공릉동) 680번지」 → 법정동
+    a = re.sub(r"\s*\(.*?\)", " ", a)
+    a = re.sub(r"(\d+)번지\s?(\d+)호", r"\1-\2", a)
+    return re.sub(r"\s+", " ", a)
+
+
+def parcel_core(a):
+    """주소 → (법정동·리, 산, 번지). 「구로4동」 같은 행정동은 숫자를 뺀다."""
+    m = PARCEL.search(parcel_text(a))
+    return (re.sub(r"제?[\d.,]+(?=동$)", "", m[1]), "산 " if m[2] else "", m[3]) if m else None
+
+
+def same_area(addr, refined):
+    """시도·시군구·읍면이 같은가. 한쪽에만 적힌 칸은 넘어가고, 둘 다 적혀 있는데 다르면 다른 곳이다."""
+    addr = clean(addr)
+    (s1, g1), (s2, g2) = region(addr), region(refined)
+    if not s1 or (s1 != s2 and not g1 == g2 == "군위군"):  # 군위군은 2023.7. 경북 → 대구
+        return False
+    towns = lambda a: {t[:-1] for t in re.findall(r"(?<!\S)([가-힣\d]+[읍면])(?!\S)", re.sub(r"\(.*?\)", " ", a))}  # 면이 읍으로 바뀐 곳이 있어 끝 글자는 뺀다
+    t1, t2 = towns(addr), towns(refined)
+    if t1 and t2 and not t1 & t2:
+        return False
+    if s1 == "세종" or not re.search(r"[시군구]$", g1):  # 시·군이 빠진 주소(「전북 삼례읍 …」)는 시도까지만 본다
+        return True
+    if s1 == "인천":  # 2026.7. 구 개편 — 옛 이름과 새 이름을 같게 본다
+        return g1 == g2 or g2 in INCHEON.get(g1, []) or g1 in INCHEON.get(g2, [])
+    split = lambda g: re.fullmatch(r"(\S+?시)\s?(\S+구)?|(\S+)", g).groups()
+    (c1, d1, o1), (c2, d2, o2) = split(g1), split(g2)
+    return (c1, o1) == (c2, o2) and (not d1 or not d2 or d1 == d2)
+
+
+def same_address(addr, refined):
+    """원본 주소와 지오코더가 돌려준 주소가 같은 곳인가(지역 + 길 이름·번호, 또는 동·번지)."""
+    addr = clean(OVERRIDE.get(addr, addr))
+    if not refined or not same_area(addr, refined):
+        return False
+    o = road_core(addr)
+    if o:  # 「우암로 159」 → 「159-35」처럼 부번만 달라도 다른 건물이다(가까우니 「위치 대략」으로는 남는다)
+        r = road_core(refined)
+        return bool(r) and r == o
+    p = parcel_core(addr)
+    return bool(p) and not road_core(refined) and p == parcel_core(refined)
+
+
+def near_enough(addr, refined):
+    """주소는 다르지만 「위치 대략」으로 남겨도 되는가 — 시·군·구가 같고, 둘 다 동을 알면 동도 같아야 한다."""
+    addr = OVERRIDE.get(addr, addr)
+    if not refined or not same_area(addr, refined):
+        return False
+    dongs = lambda a: {re.sub(r"제?[\d.,]+(?=동$)", "", d) for d in re.findall(r"(?<![가-힣\d])[가-힣\d.]+(?:동|리)(?![가-힣\d])", a)}
+    d1, d2 = dongs(addr), dongs(refined)
+    return not d1 or not d2 or bool(d1 & d2)
+
+
+def is_approx(addr, pt):
+    """좌표가 「위치 대략」인가. 장소 검색(place)은 이름·지역을 이미 맞춰 본 것이라 그대로 믿는다."""
+    return pt.get("type") != "place" and not same_address(addr, pt.get("refined"))
+
+
+def needs_lookup(addr, cache):
+    """새로 찾을 주소인가 — 캐시에 없거나, 주소가 안 맞는데 아직 다시 찾아보지 않은 것(approx 표시가 없다)."""
+    pt = cache.get(addr)
+    return not pt or ("approx" not in pt and is_approx(addr, pt))
+
+
+_gate, _next = threading.Lock(), [0.0]
+
+
+def pace(gap=0.2):
+    """모든 갈래를 합쳐 초당 5건까지만 묻는다 — 몰아서 물으면 브이월드가 몇 분씩 전부 502·끊김으로 돌려준다(2026-12-27)."""
+    with _gate:
+        now = time.monotonic()
+        wait = max(0.0, _next[0] - now)
+        _next[0] = now + wait + gap
+    time.sleep(wait)
+
+
+def ask(cand, typ, key):
+    q = {"service": "address", "request": "getcoord", "version": "2.0", "crs": "epsg:4326",
+         "address": cand, "refine": "true", "simple": "false", "format": "json",
+         "type": typ, "key": key}
+    url = "https://api.vworld.kr/req/address?" + urllib.parse.urlencode(q)
+    for attempt in range(6):  # 502·연결 끊김은 쉬었다 다시
+        pace()
+        try:
+            with urllib.request.urlopen(url, timeout=20, context=ctx) as r:
+                resp = json.loads(r.read().decode("utf-8"))["response"]
+            break
+        except (OSError, ValueError):
+            if attempt == 5:
+                raise
+            time.sleep(2 ** attempt)
+    if resp.get("status") == "ERROR":
+        raise RuntimeError(resp.get("error"))
+    if resp.get("status") != "OK":
+        return None
+    p = resp["result"]["point"]
+    return {"lng": float(p["x"]), "lat": float(p["y"]), "q": cand, "type": typ,
+            "refined": resp.get("refined", {}).get("text")}
+
+
 def geocode(addr, key):
-    for cand in dict.fromkeys(candidates(addr)):
-        for typ in ("road", "parcel"):
-            q = {"service": "address", "request": "getcoord", "version": "2.0", "crs": "epsg:4326",
-                 "address": cand, "refine": "true", "simple": "false", "format": "json",
-                 "type": typ, "key": key}
-            url = "https://api.vworld.kr/req/address?" + urllib.parse.urlencode(q)
-            for attempt in range(5):  # 브이월드가 가끔 502 를 낸다(10-18, 700건쯤에서) — 쉬었다 다시
-                try:
-                    with urllib.request.urlopen(url, timeout=20, context=ctx) as r:
-                        resp = json.loads(r.read().decode("utf-8"))["response"]
-                    break
-                except (OSError, ValueError):
-                    if attempt == 4:
-                        raise
-                    time.sleep(3 * 2 ** attempt)
-            if resp.get("status") == "OK":
-                p = resp["result"]["point"]
-                return {"lng": float(p["x"]), "lat": float(p["y"]), "q": cand, "type": typ,
-                        "refined": resp.get("refined", {}).get("text")}
-            if resp.get("status") == "ERROR":
-                raise RuntimeError(resp.get("error"))
-    return None
+    """refine=true 라 브이월드는 비슷한 다른 주소도 돌려준다 — 원본과 같은 주소일 때만 그대로 쓰고,
+    끝내 없으면 같은 동네의 것만 approx=True(「위치 대략」)로, 그것도 없으면 None(「위치 미확인」)."""
+    near, tried = None, set()
+    types = ("road",) if road_core(OVERRIDE.get(addr, addr)) else ("parcel", "road")
+    for cands in (candidates(addr), loose_candidates(addr)):
+        for cand in cands:
+            if cand in tried:
+                continue
+            tried.add(cand)
+            for typ in types:
+                pt = ask(cand, typ, key)
+                if not pt:
+                    continue
+                if same_address(addr, pt["refined"]):
+                    return {**pt, "approx": False}
+                if not near and near_enough(addr, pt["refined"]):
+                    near = {**pt, "approx": True}
+    return near
 
 
 def kind_of(name):
@@ -155,7 +282,10 @@ def region(addr):
     t = re.sub(r"\s*\(.*?\)", "", addr).split()
     if not t:
         return "", ""
-    sido = SIDO_SHORT.get(t[0], "")
+    if t[0] in ("전남광주", "전남광주통합특별시"):  # 2026.7. 통합 — 구 이름이면 광주, 아니면 전남(app.js 소속기관과 같은 규칙)
+        sido = "광주" if len(t) > 1 and re.fullmatch(r"동구|서구|남구|북구|광산구", t[1]) else "전남"
+    else:
+        sido = SIDO_SHORT.get(t[0], "")
     if not sido:
         return "", ""
     if sido == "세종":
@@ -224,13 +354,12 @@ def main(src, no_geocode=False):
         cache = json.loads(HEARING_CACHE.read_text(encoding="utf-8"))
     else:
         cache = {}
-    cache = {k: v for k, v in cache.items() if v}  # 실패분은 다시 찾는다
 
-    todo = list(dict.fromkeys(r["주소"].strip() for r in rows if r["주소"].strip() not in cache))
+    todo = list(dict.fromkeys(r["주소"].strip() for r in rows if needs_lookup(r["주소"].strip(), cache)))
     if no_geocode:
         todo = []
     key = load_key() if todo else None
-    print(f"{len(rows)}행, 좌표 캐시 있음 {len(rows) - sum(1 for r in rows if r['주소'].strip() not in cache)}행, 새로 찾을 주소 {len(todo)}개", flush=True)
+    print(f"{len(rows)}행, 좌표 캐시 있음 {len(rows) - sum(1 for r in rows if not cache.get(r['주소'].strip()))}행, 새로 찾을 주소 {len(todo)}개", flush=True)
     lock, done, errors = threading.Lock(), [0], []
 
     def work(addr):
@@ -251,7 +380,8 @@ def main(src, no_geocode=False):
         with ThreadPoolExecutor(4) as ex:
             list(ex.map(work, todo))
     finally:
-        CACHE.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
+        if todo:
+            CACHE.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
     if errors:
         print(f"호출 오류로 건너뜀 {len(errors)}건 — 다시 실행하면 이것만 다시 찾는다:")
         for e in errors[:20]:
@@ -263,7 +393,7 @@ def main(src, no_geocode=False):
             if cache.get(r["주소"].strip()):
                 continue
             pk = place_key(r)
-            if pk not in cache:
+            if not cache.get(pk):
                 key = key or load_key()
                 try:
                     cache[pk] = place_search(r["의료기관명"], r["주소"], key)
@@ -275,6 +405,8 @@ def main(src, no_geocode=False):
     # 같은 시도 안의 이름으로 맞춘다(공단 소속병원은 기호가 비어 있고, 충주의료원은 특진 현황의 기호가 한 자리 다르다).
     hdata = json.loads(HEARING.read_text(encoding="utf-8")) if HEARING.exists() else {"clinics": [], "offices": [], "meta": {}}
     hclin = [c for c in hdata["clinics"] if not c.get("note")]
+    # 특진 현황은 공공데이터가 아니다 — 기관명·주소·대표전화만 싣고, 휴대전화(010 등)는 뺀다(2026-12-27 사용자 결정)
+    hclin = [{**c, "tel": "" if re.match(r"\s*01\d", c.get("tel", "")) else c.get("tel", "")} for c in hclin]
     hclin += [c for c in EXTRA_HEARING if not any(name_core(c["name"]) == name_core(h["name"]) for h in hclin)]
     by_code = {r["의료기관기호"].strip(): i for i, r in enumerate(rows)}
     by_name = {(region(r["주소"])[0], name_core(r["의료기관명"])): i for i, r in enumerate(rows)}
@@ -288,10 +420,7 @@ def main(src, no_geocode=False):
         else:
             hmatch[i] = c
 
-    def htel(c, tel):
-        t = c.get("tel", "").strip()
-        return t if t and t.replace(" ", "") != tel.replace(" ", "") else ""
-
+    # 특진 현황의 연락처가 대표전화와 다르면 싣지 않는다 — 담당자 직통일 수 있다(공개는 대표전화까지, 2026-12-27 동성)
     out, failed, by_place = [], [], 0
     for i, r in enumerate(rows):
         addr = re.sub(r"\s+", " ", r["주소"]).strip()
@@ -305,6 +434,7 @@ def main(src, no_geocode=False):
             sido, sgg = region(addr)
         zipc = r["우편번호"].strip()
         h = hmatch.get(i)
+        approx = int(bool(ok) and is_approx(r["주소"].strip(), pt))
         if h and h.get("lat") and not ok:  # 지정 목록 주소로 못 찾았으면 특진 지도 좌표를 쓴다
             pt, ok = {"lat": h["lat"], "lng": h["lng"]}, True
         tel = r["전화번호"].strip()
@@ -312,7 +442,7 @@ def main(src, no_geocode=False):
             r["의료기관기호"].strip(), r["의료기관명"].strip(), zipc.zfill(5) if zipc.isdigit() else zipc,
             addr, tel, KINDS.index(kind_of(r["의료기관명"])), sido, sgg,
             round(pt["lat"], 6) if ok else None, round(pt["lng"], 6) if ok else None,
-            HKINDS.index(h["kind"]) if h else -1, 1, htel(h, tel) if h else "",
+            HKINDS.index(h["kind"]) if h else -1, 1, approx,
         ])
         if not ok:
             failed.append(f'{r["의료기관명"]} | {addr}')
@@ -322,7 +452,7 @@ def main(src, no_geocode=False):
             sido, sgg = region(c["addr"])
         out.append([c["code"], c["name"], "", re.sub(r"\s+", " ", c["addr"]).strip(), c.get("tel", "").strip(),
                     KINDS.index(kind_of(c["name"])), sido, sgg, c.get("lat"), c.get("lng"),
-                    HKINDS.index(c["kind"]), 0, ""])
+                    HKINDS.index(c["kind"]), 0, 0])
 
     okeep = ("name", "short", "kind", "addr", "area", "url", "lat", "lng")
     offices = [{k: o.get(k, "") for k in okeep} for o in hdata.get("offices", []) if o.get("lat")]
@@ -335,12 +465,12 @@ def main(src, no_geocode=False):
             "hearing_asof": f"{hm[1]}-{hm[2]}-{hm[3]}" if hm else "",
             "offices_fetched": hdata["meta"].get("offices_fetched", ""),
             "built": date.today().isoformat(), "count": len(rows), "geocoded": len(rows) - len(failed),
-            "fields": ["code", "name", "zip", "addr", "tel", "kind", "sido", "sgg", "lat", "lng", "hk", "desig", "htel"],
+            "fields": ["code", "name", "zip", "addr", "tel", "kind", "sido", "sgg", "lat", "lng", "hk", "desig", "approx"],
             "kinds": KINDS, "hkinds": HKINDS}
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps({"meta": meta, "rows": out, "offices": offices}, ensure_ascii=False, separators=(",", ":")),
                    encoding="utf-8")
-    print(f"{OUT.name} {OUT.stat().st_size // 1024}KB · 지정 {len(rows)}곳 · 좌표 {len(rows) - len(failed)}(장소 검색 {by_place}) · 실패 {len(failed)}")
+    print(f"{OUT.name} {OUT.stat().st_size // 1024}KB · 지정 {len(rows)}곳 · 좌표 {len(rows) - len(failed)}(장소 검색 {by_place}) · 위치 대략 {sum(r[-1] for r in out)} · 실패 {len(failed)}")
     print(f"청력 특진 {len(hclin)}곳 = 지정 목록과 같은 기관 {len(hmatch)} + 특진만 {len(honly)} · 공단 소속기관 {len(offices)}곳")
     from collections import Counter
     print("종류:", dict(Counter(KINDS[r[5]] for r in out[:len(rows)])))
