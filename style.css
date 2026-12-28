@@ -166,6 +166,11 @@ header h1 small{font-size:13px;font-weight:500;color:var(--muted);margin-left:6p
 .first-go .btn{text-decoration:none;padding:9px 12px}
 .first-src{font-size:11px;color:var(--muted);margin:10px 0 0;line-height:1.5}
 .first-src a{color:inherit}
+/* 찾은 곳이 없을 때(2026-12-28) */
+#list li.empty{display:grid;gap:8px;justify-items:center;padding:28px 16px;text-align:center;cursor:default;background:none}
+#list li.empty b{font-size:15px}
+#list li.empty span{font-size:13px;color:var(--muted)}
+#list li.empty .btn{min-height:44px;padding:8px 16px}
 /* 재활인증 표시 · 산재 지정약국(2026-11-18) */
 :root{--ph:#0f7b6c;--rh:#2b6cb0}
 .ext-row{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px}

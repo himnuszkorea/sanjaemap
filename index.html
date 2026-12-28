@@ -38,7 +38,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.min.css">
 <!-- 글꼴은 화면을 막지 않게 뒤에서 받는다. 막힌 망에서는 맑은 고딕으로 보인다 -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=20261227a">
+<link rel="stylesheet" href="style.css?v=20261228a">
 </head>
 <body>
 <header>
@@ -158,27 +158,27 @@
   <ol class="steps">
     <li><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="9" width="26" height="25" rx="2"/><path d="M15 15v10M25 15v10M15 20h10M17 34v-5h6v5"/></svg>
       <div><b>산재 지정의료기관에서 치료</b>
-      <p>일하다 다치거나 병이 났다면 산재보험 의료기관(산재 지정의료기관)에서 치료받습니다. 접수할 때 일하다 다쳤다고 알리세요.</p></div></li>
+      <p>일하다 다치거나 병이 났다면 산재보험 의료기관(산재 지정의료기관)에서 치료받습니다. 접수할 때 일하다 다쳤다고 알리세요. 상급종합병원은 응급환자이거나 부득이한 사유가 없으면 그곳에서 치료할 필요가 있다는 의학적 소견이 있어야 합니다.</p></div></li>
     <li><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 6h13l6 6v22H11z"/><path d="M24 6v6h6M15 18h11M15 23h11M15 28h7"/></svg>
       <div><b>근로복지공단에 요양급여 신청</b>
       <p>치료비(요양급여)는 공단에 신청해야 받습니다. 진료한 산재 지정의료기관이 업무상 재해로 판단하면 본인 동의를 받아 신청을 대신 해 줄 수 있습니다.</p></div></li>
     <li><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14"/><path d="M13 20.5l5 5 9-10"/></svg>
       <div><b>공단 결정 · 보상</b>
-      <p>공단이 업무상 재해인지 결정합니다(질병은 업무상질병판정위원회가 심의). 치료 때문에 일하지 못한 기간은 휴업급여(하루 평균임금의 70%)를 따로 청구합니다.</p></div></li>
+      <p>공단이 업무상 재해인지 결정합니다(질병은 대부분 업무상질병판정위원회가 심의). 치료 때문에 일하지 못한 기간은 휴업급여(하루 평균임금의 70%)를 따로 청구합니다.</p></div></li>
   </ol>
-  <p class="first-note">치료가 3일 이내로 끝나면 요양급여, 일하지 못한 기간이 3일 이내면 휴업급여가 지급되지 않습니다. 보험급여는 대부분 3년(장해·유족급여 등은 5년) 안에 청구하지 않으면 받을 권리가 사라집니다.</p>
+  <p class="first-note">부득이하게 산재 지정의료기관이 아닌 곳에서 치료받았다면 치료비를 요양비로 받을 수 있으니 공단에 문의하세요. 치료가 3일 이내로 끝나면 요양급여, 일하지 못한 기간이 3일 이내면 휴업급여가 지급되지 않습니다. 보험급여는 대부분 3년(장해·유족급여 등은 5년) 안에 청구하지 않으면 받을 권리가 사라집니다.</p>
   <div class="first-go">
     <button type="button" class="btn gps" id="firstGo">가까운 산재병원 찾기</button>
     <a class="btn" href="tel:15880075">근로복지공단 1588-0075</a>
   </div>
-  <p class="first-src">근거: 산업재해보상보험법(시행 2026.7.1.) 제36조·제38조·제40조·제41조·제52조·제112조 ·
+  <p class="first-src">근거: 산업재해보상보험법(시행 2026.7.1.) 제36조·제38조·제40조·제41조·제52조·제112조, 같은 법 시행규칙(시행 2026.2.2.) 제7조 ·
     <a href="https://www.law.go.kr/법령/산업재해보상보험법" target="_blank" rel="noopener">국가법령정보센터 원문</a> · 개인이 만든 참고 안내이며 구체적인 처리는 근로복지공단에 확인하세요.</p>
 </dialog>
 <noscript><p style="padding:16px">산재맵(산재지도 — 산재보험 지정의료기관·산재 특진 의료기관 지도)은 자바스크립트가 필요합니다. 원자료는 <a href="https://www.data.go.kr/data/3044320/fileData.do">공공데이터포털 근로복지공단 산재보험 지정의료기관 현황정보</a>에서 받을 수 있습니다.</p></noscript>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
-<script src="config.js?v=20261227a"></script>
-<script src="app.js?v=20261227a"></script>
+<script src="config.js?v=20261228a"></script>
+<script src="app.js?v=20261228a"></script>
 </body>
 </html>

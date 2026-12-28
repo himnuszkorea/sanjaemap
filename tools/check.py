@@ -13,7 +13,8 @@
   6. 키        .env.local 의 값이 git 이 올릴 파일 어디에도 없는가 · config.js 에는 브이월드 키 하나뿐인가
   7. 위치      약국·병원의 시도가 주소와 맞고, 주소가 다른 좌표에는 「위치 대략」 표시가 붙어 있는가
   8. 전화      app.js 와 build_pages.py 의 전화 규칙이 같은가 · 특진 목록에 휴대전화가 없는가
-  9. 문법      node 가 있으면 app.js 문법 검사(node --check)
+  9. 담당 지사 모든 시군구에 담당하는 지사가 있는가(app.js coverOf 가 담당 구역 글을 읽은 결과, node 필요)
+  10. 문법     node 가 있으면 app.js 문법 검사(node --check)
 """
 import json
 import re
@@ -198,7 +199,27 @@ if node:
         diff = [t for t, g in zip(tels, got) if g != dial(t)]
         ok(len(got) == len(tels) and not diff, f"[전화] app.js 와 build_pages.py 의 dial() 결과가 다름: {diff[:5]}")
 
-# 9. 문법 ────────────────────────────────────────────────
+# 9. 담당 지사 ────────────────────────────────────────────
+no_sido = [r[0] for r in P["rows"] if not r[P["meta"]["fields"].index("sido")]]
+ok(not no_sido, f"[위치] 시도를 못 읽은 약국 {len(no_sido)}곳: {no_sido[:5]} — build_data.py SIDO 에 표기를 더할 것")
+if node:
+    need = [re.search(p, app, re.S | re.M) for p in (r"^const SIDO_ORDER = .*?;", r"^const SIDO_SHORT = .*?;", r"^const JNGJ = [^;]*;",
+                                                     r"^const sidoWord = .*?;$", r"^function coverOf\(.*?^\}")]
+    if ok(all(need), "[담당 지사] app.js 에서 coverOf() 와 그 재료를 못 찾음"):
+        Fs, Fg = Fh.index("sido"), Fh.index("sgg")
+        pairs = sorted({(r[Fs], r[Fg].split(" ")[0]) for r in H["rows"] if r[Fs] and r[Fg]})
+        js = "\n".join(m[0] for m in need) + """
+let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const {pairs,offices}=JSON.parse(s),known=new Map();
+pairs.forEach(([a,g])=>known.set(g,(known.get(g)||new Set()).add(a)));
+const all=new Set();offices.forEach(o=>coverOf(o.area,o.sido,known).forEach(x=>all.add(x)));
+process.stdout.write(JSON.stringify(pairs.filter(p=>!all.has(p.join('|')))))})"""
+        br = [{"area": o["area"], "sido": region(clean(o["addr"]))[0]} for o in H["offices"] if o["kind"] in ("지역본부", "지사")]
+        run = subprocess.run([node, "-e", js], input=json.dumps({"pairs": pairs, "offices": br}), capture_output=True, text=True, encoding="utf-8")
+        if ok(run.returncode == 0, f"[담당 지사] coverOf() 실행 오류: {run.stderr[-200:]}"):
+            left = json.loads(run.stdout)
+            ok(not left, f"[담당 지사] 담당 지사를 못 찾는 시군구 {len(left)}개: {left[:8]}")
+
+# 10. 문법 ────────────────────────────────────────────────
 node = shutil.which("node")
 if node:
     r = subprocess.run([node, "--check", str(ROOT / "app.js")], capture_output=True, text=True, encoding="utf-8")

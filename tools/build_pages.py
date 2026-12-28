@@ -59,7 +59,23 @@ td.tel a{color:inherit}
 a.pin{font-size:12px;color:var(--muted);white-space:nowrap}
 .out{color:var(--muted);font-size:12px}
 footer{margin:32px 0 16px;font-size:12px;color:var(--muted)}
-@media (max-width:640px){table{min-width:640px}h1{font-size:19px}}
+/* 휴대폰: 표를 카드로 — 640px 고정 표는 옆으로 밀어야 전화번호가 보였다(2026-12-28) */
+@media (max-width:640px){
+h1{font-size:19px}
+thead{display:none}
+table,tbody,td{display:block}
+tr{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;padding:8px 10px;border-bottom:1px solid var(--line)}
+tr:last-child{border-bottom:0}
+td{padding:1px 0;border:0}
+td:first-child{flex:1 1 100%;font-weight:600;font-size:14px}
+td.tel{order:1;font-size:14px}
+td.tel a{display:inline-flex;align-items:center;min-height:40px}
+td.kind{order:2;color:var(--muted)}
+td.hear{order:3}
+td.addr{order:4;flex:1 1 100%;color:var(--muted)}
+td:empty{display:none}
+a.pin{display:inline-block;padding:8px 6px;font-weight:400}
+}
 """
 
 
@@ -188,7 +204,7 @@ def page(sido, slug, full, rows, meta, kinds, hkinds):
                     else f'{escape(r["name"])} <span class="out">위치 미확인</span>')
             if r["lat"] is not None and r["approx"]:
                 name += ' <span class="out">위치 대략</span>'
-            out.append(f'<tr><td>{name}</td><td class="kind">{kind}</td><td>{escape(r["addr"])}</td>'
+            out.append(f'<tr><td>{name}</td><td class="kind">{kind}</td><td class="addr">{escape(r["addr"])}</td>'
                        f'<td class="tel">{tel}</td><td class="hear">{hear}</td></tr>')
         out.append("</tbody></table></div>")
     out.append('<nav aria-label="다른 지역">다른 지역: ' + " · ".join(

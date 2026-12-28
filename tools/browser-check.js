@@ -2,6 +2,8 @@
 // playwright MCP 의 browser_evaluate 에 이 파일 내용을 통째로 function 으로 넘긴다.
 // 화면 폭에 따라 PC(>760px) / 휴대폰(≤760px) 항목을 고른다. 주소에 ?id= 가 있으면 그 기관 팝업도 본다.
 // 결과: { ok, width, results:[{name, ok, detail}] } — ok:false 가 하나라도 있으면 게시하지 않는다.
+// 휴대폰 점검은 폭만 줄이지 말고 휴대폰 사용자 에이전트(UA 에 Mobile)로 열 것 — 지도 묶음이 UA 로 갈라져, 폭만 줄이면
+// 「같은 건물 묶음의 상세창이 바로 닫힘」(2026-12-28)이 보이지 않는다.
 // 페이지 상태를 바꾸므로(약국 켜기·탭 전환) 점검이 끝나면 새로 고침해서 쓴다.
 async () => {
   const R = [], W = innerWidth, mobile = W <= 760;
@@ -79,7 +81,34 @@ async () => {
     add("고른 기관의 목록 카드 강조", on.length === 1, `${on.length}장`);
   }
 
-  // 5. 약국 켜기 → 자료가 실리고, 약국 팝업이 화면 폭 안에 들어오는가
+  // 5. 같은 건물 묶음 · 결과 없음 · 담당 지사(2026-12-28)
+  if (mobile) add("휴대폰 사용자 에이전트로 열었다", L.Browser.mobile, "아니면 상세창 닫힘을 못 잡는다");
+  $("#reset").click(); await sleep(600);
+  const groups = [...new Set(H.filter(c => c.gmarker).map(c => c.gmarker))], gfail = [];
+  for (const m of groups.filter((_, i) => i % Math.ceil(groups.length / 8) === 0)) {
+    map.closePopup(); map.setView([36.5, 127.8], 7, { animate: false }); await sleep(150);
+    focus(m.items[0]); await sleep(900);
+    if (!$(".leaflet-popup .grp-item.on")) gfail.push(m.items[0].name);
+  }
+  add("같은 건물 묶음: 목록에서 열면 상세창이 남아 있다", !gfail.length, gfail.join(", ") || `표본 ${Math.min(8, groups.length)}곳`);
+  map.closePopup();
+  const search = async q => { $("#q").value = q; $("#q").dispatchEvent(new Event("input")); await sleep(700); };
+  await search("없는기관이름zz");
+  add("결과 없음 안내와 초기화 단추", /찾은 곳이 없습니다/.test($("#list li.empty")?.textContent || "") && $("#list li.empty button"));
+  $("#list li.empty button")?.click(); await sleep(500);
+  add("초기화하면 지역 고르기로 돌아온다", $("#list .guide"));
+  for (const [q, s] of [["전남광주 여수시 병원", "전남"], ["서해구 병원", "인천"]]) {
+    await search(q); add(`새 행정구역 이름 검색: ${q}`, hits.length > 0 && hits.every(c => c.sido === s), `${hits.length}곳`);
+  }
+  $("#reset").click(); await sleep(300);
+  $("#ofcOn").click();
+  for (const [s, g, want] of [["경기", "부천시 원미구", "부천지사"], ["전남", "화순군", "광주지역본부"], ["대전", "유성구", "세종지사"], ["강원", "철원군", "의정부지사"]]) {
+    $("#sido").value = s; $("#sido").dispatchEvent(new Event("change")); $("#sgg").value = g; $("#sgg").dispatchEvent(new Event("change"));
+    add(`담당 지사: ${s} ${g}`, ohit.some(o => o.short === want), ohit.map(o => o.short).join(", "));
+  }
+  $("#reset").click(); await sleep(500);
+
+  // 6. 약국 켜기 → 자료가 실리고, 약국 팝업이 화면 폭 안에 들어오는가
   $("#pharmOn").click();
   const pn = await until(() => /곳|못함/.test($("#pharmN").textContent) && $("#pharmN").textContent, 20000);
   add("약국 자료 실림", /곳/.test(pn || ""), pn);
@@ -96,6 +125,19 @@ async () => {
     const pop = await until(() => { const p = $(".leaflet-popup"); return p && /지정약국|약국/.test(p.textContent) && p; });
     add("약국 팝업 열림", pop);
     if (pop) { await sleep(500); add("약국 팝업이 화면 폭 안", inView(pop).ok, JSON.stringify(inView(pop))); }
+  }
+  if (PH) {
+    if (mobile) $('#tabs [data-tab="map"]').click();
+    map.closePopup();
+    const pg = phit.find(p => p.gmarker && p.gmarker.items.length >= 5);
+    focus(pg); await sleep(1500);
+    const items = document.querySelectorAll(".leaflet-popup .grp-item").length;
+    add("같은 건물 약국 묶음: 모두 보이고 고른 곳 표시", items === pg.gmarker.items.length && $(".leaflet-popup .grp-item.on"), `${items}/${pg.gmarker.items.length}곳`);
+    map.closePopup();
+    // 약국에만 있는 검색어로 켜면 그 자리로 옮긴다
+    $("#pharmOn").click(); await search("일원로95"); map.setView([36.5, 127.8], 7, { animate: false });
+    if (!hits.length) { $("#pharmOn").click(); await sleep(900); add("약국만 맞는 검색 → 지도 이동", map.getZoom() > 10, `확대 ${map.getZoom()}`); }
+    else add("약국만 맞는 검색 → 지도 이동", false, "시험 검색어에 병원이 섞여 있음 — 검색어를 바꿀 것");
   }
   add("가로 넘침 없음(약국 켠 뒤)", overflow() <= 0, `${overflow()}px`);
 

@@ -5,7 +5,7 @@
 // 출발지·거리·길찾기·브이월드 검색·소속기관 표시는 청력 특진 지도(gj-hearing-clinic-map/index.html)와 같은 방식이다.
 "use strict";
 const VWORLD_KEY = window.VWORLD_KEY || "";
-const VER = "20261227a";  // index.html 의 ?v= 와 같이 올린다(Pages 캐시 10분)
+const VER = "20261228a";  // index.html 의 ?v= 와 같이 올린다(Pages 캐시 10분)
 const HEARING_MAP = "https://gj-hearing-clinic-map.vercel.app/";
 const REPORT = "https://github.com/himnuszkorea/sanjaemap/issues/new";  // 오류 제보 창구
 const SIDO_ORDER = ["서울","부산","대구","인천","광주","대전","울산","세종","경기","강원","충북","충남","전북","전남","경북","경남","제주"];
@@ -21,6 +21,10 @@ const SIDO_SHORT = {"서울특별시":"서울","부산광역시":"부산","대�
   "울산광역시":"울산","세종특별자치시":"세종","경기도":"경기","강원특별자치도":"강원","충청북도":"충북","충청남도":"충남",
   "전북특별자치도":"전북","전라남도":"전남","경상북도":"경북","경상남도":"경남","제주특별자치도":"제주"};
 
+// 검색어가 시도 이름이면 그 시도의 기관을 모두 찾는다 — 자료마다 「전남」·「전라남도」·「전남광주」로 표기가 다르다(2026-12-28)
+const JNGJ = /^전남광주(통합특별시)?/;  // 2026.7. 통합. 자료에서는 구 이름으로 광주·전남을 가른다
+const sidoWord = w => JNGJ.test(w) && w.replace(JNGJ, "") === "" ? ["광주", "전남"] : SIDO_SHORT[w] ? [SIDO_SHORT[w]] : SIDO_ORDER.includes(w) ? [w] : null;
+
 // ── 지도 ───────────────────────────────────────────
 const map = L.map("map", {minZoom: 6, maxZoom: 19, zoomSnap: 0.5, preferCanvas: true, zoomControl: false}).setView([36.3, 127.8], 7);
 // 확대 단추는 오른쪽 아래 — 왼쪽 위에 두면 휴대폰에서 팝업의 기관명을 가린다(2026-12-22)
@@ -32,8 +36,11 @@ const vworld = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/B
 // 답이 없을 때는 tileerror 도 오지 않으므로, 타일을 기다리는 동안 TILE_WAIT 안에 한 장도 안 오면 장애로 본다.
 const TILE_WAIT = 8000;
 let tileOk = 0, tileErr = 0, tileTimer = 0;
+let mapSrc = "배경지도 © 국토교통부 브이월드";  // 하단 출처 — 대체 지도로 바뀌면 함께 바꾼다
 function useOsm(){
   clearTimeout(tileTimer);
+  mapSrc = "배경지도 © OpenStreetMap contributors(브이월드 장애 대체)";
+  if ($("mapSrc")) $("mapSrc").textContent = mapSrc;
   map.removeLayer(vworld); vworld.off();
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     minZoom: 6, maxZoom: 19, attribution: "© OpenStreetMap contributors (브이월드 장애 대체)"
@@ -71,6 +78,9 @@ function ring(groups, text, hear = 0){
 // 한 곳 표식 · 목록 배지: 종류 이름의 첫 글자를 넣는다
 const pin = (cls, ch) => L.divIcon({className: "", html: `<div class="mk ${cls}"><span>${ch}</span></div>`, iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -13]});
 const badge = (cls, ch) => `<span class="mk sm ${cls}" aria-hidden="true"><span>${ch}</span></span>`;
+// markercluster 는 휴대폰(사용자 에이전트로 판단)에서만 화면 밖 표식을 여유 없이 지운다. 긴 상세창을 열면 지도가 밀려
+// 표식이 화면 끝을 벗어나는데, 그 순간 표식이 지워지며 상세창도 닫혔다(같은 건물 묶음을 목록·?id= 로 열 때). PC 처럼 한 화면씩 여유를 둔다(2026-12-28)
+const keepNear = g => { g._getExpandedVisibleBounds = function(){ return this._checkBoundsMaxLat(this._map.getBounds().pad(1)); }; return g; };
 const hearCls = c => "mk-hear" + (c.desig ? "" : " out");
 const cluster = L.markerClusterGroup({showCoverageOnHover: false, maxClusterRadius: 50, chunkedLoading: true,
   disableClusteringAtZoom: 17,
@@ -91,13 +101,14 @@ const ofcLayer = L.layerGroup();  // 78곳이라 묶지 않는다
 // 산재 지정약국(2만 5천여 곳, 2026-11-18) — 「지정약국 함께 보기」를 켤 때만 data/pharm.json 을 읽고 따로 묶는다
 const phLayer = L.markerClusterGroup({showCoverageOnHover: false, maxClusterRadius: 50, chunkedLoading: true, disableClusteringAtZoom: 17,
   chunkProgress: (done, total) => { phLayer.busy = done < total; },
-  iconCreateFunction: g => pill("mk-ph", "◆ " + g.getChildCount().toLocaleString())});
+  iconCreateFunction: g => pill("mk-ph", "◆ " + childN(g).toLocaleString())});
 // 팝업이 열린 표식은 금색으로 바꿔 어느 곳을 골랐는지 보이게 한다
 map.on("popupopen popupclose", e => {
   const el = e.popup._source?._icon;
   if (el) el.classList.toggle("sel", e.type === "popupopen");
   pick(e.type === "popupopen" ? e.popup._source?.items : null);
 });
+[phLayer, cluster, hcluster].forEach(keepNear);
 map.addLayer(phLayer); map.addLayer(cluster); map.addLayer(hcluster); map.addLayer(ofcLayer);
 
 // ── 휴대폰: 지도/목록 탭(2026-11-18) ───────────────
@@ -198,6 +209,32 @@ const getJson = u => fetch(`${u}?v=${VER}`).then(r => { if (!r.ok) throw new Err
 Promise.all([getJson("data/hospitals.json"), getJson("data/rehab.json").catch(() => null)]).then(([d, r]) => init(d, r))
   .catch(err => { $("sub").hidden = false; $("sub").textContent = `자료를 불러오지 못했습니다(${err.message}).`; });
 
+// 지사의 담당 구역 글 → 「시도|시군구」 모음. 표기가 제각각이라(「(경기도) 의정부시 …(강원특별자치도) 철원군」·「화순, 곡성」·
+// 세종지사의 「유성구, 논산시」) 앞에 나온 시도를 따르고, 그 시도에 없는 이름은 전국에 하나뿐일 때만 그곳으로 본다(2026-12-28).
+// known: 시군구 첫 토막 → 그 이름이 있는 시도들. tools/check.py 가 모든 시군구에 담당 지사가 있는지 센다
+function coverOf(area, sido, known){
+  const out = new Set();
+  const words = area.replace(/전남광주(통합특별시)?\s*\(광산구 제외\)/, "전남광주 동구 서구 남구 북구")
+    .replace(/\([^)]*(제외|한함)[^)]*\)/g, " ").split(/[\s,·/()]+/).filter(Boolean);
+  let at = [sido];
+  words.forEach(w => {
+    const s = sidoWord(w);
+    if (s) {
+      at = s;
+      if (words.length === 1) known.forEach((v, g) => s.forEach(x => { if (v.has(x)) out.add(x + "|" + g); }));  // 「제주특별자치도」 전체
+      return;
+    }
+    const g = [w, w + "군", w + "시"].find(x => known.has(x));
+    if (!g) return;
+    const v = known.get(g), hit = at.find(x => v.has(x)) || (v.size === 1 ? [...v][0] : "");
+    if (hit) out.add(hit + "|" + g);
+  });
+  // 인천 구 개편(2026.7.1.) 전 이름으로 남은 기관
+  if (out.has("인천|제물포구")) ["인천|중구", "인천|동구"].forEach(x => out.add(x));
+  if (out.has("인천|서해구")) out.add("인천|서구");
+  return out;
+}
+
 function init(d, rh){
   META = d.meta; KINDS = d.meta.kinds; HKINDS = d.meta.hkinds;
   const F = d.meta.fields;
@@ -213,7 +250,8 @@ function init(d, rh){
     c.kindName = KINDS[c.kind];
     c.hkName = c.hk >= 0 ? HKINDS[c.hk] : "";
     c.sortName = c.name.replace(/^\s*([(（][^)）]*[)）]\s*)+/, "");  // '(의료법인)…' 같은 머리 괄호는 정렬에서 뺀다
-    c.text = norm([c.name, c.addr, c.tel, c.tel.replace(/-/g, ""), c.code, c.hk >= 0 ? "특진 청력" : "", c.rehab ? "재활인증" : ""].join("|"));
+    // c.sgg 는 새 구 이름(인천 서해구 등)이라 옛 주소로 실린 기관도 새 이름으로 찾힌다
+    c.text = norm([c.name, c.addr, c.sgg, c.tel, c.tel.replace(/-/g, ""), c.code, c.hk >= 0 ? "특진 청력" : "", c.rehab ? "재활인증" : ""].join("|"));
     if (c.lat == null) return;
     // 팝업은 열 때마다 만든다(출발지에 따라 거리·링크가 바뀐다)
     if (c.desig) c.marker = L.marker([c.lat, c.lng], {groups: [kg(c.kindName)], icon: pin("mk-hosp g-" + kg(c.kindName), c.kindName[0]), alt: `${c.name} (${c.kindName})`})
@@ -224,10 +262,14 @@ function init(d, rh){
   });
   // 공단 소속기관 — 같은 건물에 있는 기관(예: 지역본부+특고센터)은 표식 하나로 묶는다
   offices = d.offices || [];
+  const known = new Map();
+  H.forEach(c => { const g = (c.sgg || "").split(" ")[0]; if (g) known.set(g, (known.get(g) || new Set()).add(c.sido)); });
   offices.forEach(o => {
     const [s0, s1] = o.addr.split(" ");
     // '전남광주통합특별시'(2026.7. 통합) 주소는 구 이름으로 광주·전남을 가른다(시도 선택은 원자료 표기 기준)
     o.sido = s0 === "전남광주통합특별시" ? (/^(동구|서구|남구|북구|광산구)$/.test(s1) ? "광주" : "전남") : (SIDO_SHORT[s0] || s0);
+    // 담당 구역으로 찾는 것은 지역본부·지사만 — 질병판정위·특고센터는 시군구 단위로 나뉘지 않는다
+    o.cover = /^(지역본부|지사)$/.test(o.kind) ? coverOf(o.area || "", o.sido, known) : new Set();
     let st = sites.find(x => x.lat === o.lat && x.lng === o.lng);
     if (!st) sites.push(st = {lat: o.lat, lng: o.lng, items: []});
     st.items.push(o); o.site = st;
@@ -245,7 +287,7 @@ function init(d, rh){
     `「근로복지공단 산재보험 지정의료기관 현황정보」(${esc(META.asof)} 기준, <a href="https://www.data.go.kr/data/3044320/fileData.do" target="_blank" rel="noopener">공공데이터포털</a>), ` +
     `재활인증·지정약국은 같은 포털 「근로복지공단_산재병원 의료 현황정보」${RMETA ? `(${esc(RMETA.fetched)} 받음)` : ""}, ` +
     `소음성 난청 특진 의뢰기관은 포털 공개 자료가 아닌 ${esc(META.hearing_asof)} 현황에서 기관명·주소·전화번호만 실었습니다 · ` +
-    `거리는 출발지에서의 직선거리입니다 · 배경지도 © 국토교통부 브이월드 · ` +
+    `거리는 출발지에서의 직선거리입니다 · <span id="mapSrc">${mapSrc}</span> · ` +
     `<a href="${REPORT}" target="_blank" rel="noopener">오류 제보</a>`;
   buildFilters();
   allBounds = L.latLngBounds(H.filter(c => c.lat != null).map(c => [c.lat, c.lng])).pad(.03);
@@ -421,23 +463,28 @@ function focus(c){
   }
   if (c.isPh) {
     if (c.lat == null) return;
-    return showWhenReady(phLayer, phMarker(c), () => { map.setView([c.lat, c.lng], Math.max(map.getZoom(), 17), {animate: false}); c.marker.openPopup(); pick([c]); });
+    const m = c.gmarker || phMarker(c);
+    return showWhenReady(phLayer, m, () => { map.setView([c.lat, c.lng], Math.max(map.getZoom(), 17), {animate: false}); openAt(m, c, "ph" + c.i); });
   }
   const m = c.gmarker || (c.asHear ? c.hmarker : c.marker);
   if (!m) return;
   showWhenReady(!merged && (c.gmarker ? m.isHear : c.asHear) ? hcluster : cluster, m, () => {
     map.setView([c.lat, c.lng], Math.max(map.getZoom(), 16), {animate: false});
-    m.openPopup();
-    pick([c]);  // 같은 건물 묶음이어도 고른 한 곳만
-    // 묶음 팝업이면 고른 기관을 표시하고 그 자리로 내린다
-    const box = c.gmarker && m.getPopup().getElement()?.querySelector(".leaflet-popup-content");
-    const it = box?.querySelector(`.grp-item[data-code="${CSS.escape(c.code)}"]`);
-    if (it) { it.classList.add("on"); box.scrollTop += it.getBoundingClientRect().top - box.getBoundingClientRect().top - 4; }
-    // 팝업 윗부분이 지도 밖으로 나가면 내려 준다(묶음 확대 직후에는 Leaflet 자동 이동이 안 될 때가 있다)
-    const pe = m.getPopup().getElement();
-    const over = pe ? pe.getBoundingClientRect().top - $("map").getBoundingClientRect().top - 10 : 0;
-    if (over < 0) map.panBy([0, over], {animate: false});
+    openAt(m, c, c.code);
   });
+}
+// 표식의 상세창을 열고 고른 한 곳을 보인다(code: 묶음 상세창 안에서 그 기관을 찾는 표시)
+function openAt(m, c, code){
+  m.openPopup();
+  pick([c]);  // 같은 건물 묶음이어도 고른 한 곳만
+  // 묶음 팝업이면 고른 기관을 표시하고 그 자리로 내린다
+  const box = c.gmarker && m.getPopup().getElement()?.querySelector(".leaflet-popup-content");
+  const it = box?.querySelector(`.grp-item[data-code="${CSS.escape(code)}"]`);
+  if (it) { it.classList.add("on"); box.scrollTop += it.getBoundingClientRect().top - box.getBoundingClientRect().top - 4; }
+  // 팝업 윗부분이 지도 밖으로 나가면 내려 준다(묶음 확대 직후에는 Leaflet 자동 이동이 안 될 때가 있다)
+  const pe = m.getPopup().getElement();
+  const over = pe ? pe.getBoundingClientRect().top - $("map").getBoundingClientRect().top - 10 : 0;
+  if (over < 0) map.panBy([0, over], {animate: false});
 }
 function row(c){
   const li = document.createElement("li");
@@ -475,12 +522,30 @@ function phRow(p){
   li.onkeydown = e => { if (e.key === "Enter" && e.target === li) focus(p); };
   return li;
 }
-const phPopup = p => `<div class="pop"><div class="ph-head">◆ 산재 지정약국</div><h3>${esc(p.name)}</h3><table>
+const phBody = p => `<h3>${esc(p.name)}</h3><table>
    <tr><td>주소</td><td>${esc(p.addr)}</td></tr>
    ${approxRow(p)}
    <tr><td>전화</td><td>${p.tel ? esc(p.tel) : "자료 없음"}</td></tr>
    ${kmFrom(p) != null ? `<tr><td>거리</td><td>출발지에서 직선 ${fmtKm(kmFrom(p))}</td></tr>` : ""}
-  </table>${goLinks(p)}<div class="pop-sub">근로복지공단 「산재지정 약국 찾기」(${esc(PH.meta.fetched)} 받음)</div></div>`;
+  </table>${goLinks(p)}`;
+const phFoot = () => `<div class="pop-sub">근로복지공단 「산재지정 약국 찾기」(${esc(PH.meta.fetched)} 받음)</div>`;
+const phPopup = p => `<div class="pop"><div class="ph-head">◆ 산재 지정약국</div>${phBody(p)}${phFoot()}</div>`;
+// 같은 좌표(같은 건물)의 약국 묶음 — 병원 groupMarker 와 같은 방식. 전에는 겹친 표식 중 맨 위 하나만 눌렸다(2,139자리, 2026-12-28)
+const phGrpCache = new Map();
+function phGroup(ps){
+  const key = ps.map(p => p.i).sort((a, b) => a - b).join(",");
+  let m = phGrpCache.get(key);
+  if (!m) {
+    m = L.marker([ps[0].lat, ps[0].lng], {n: ps.length, icon: pill("mk-ph", `약 ${ps.length}곳`), alt: "약국 " + ps.map(p => p.name).join(" · ")})
+      .bindPopup(() => `<div class="pop"><div class="ph-head">◆ 산재 지정약국 · 같은 위치 ${ps.length}곳</div>` +
+        ps.map(p => `<div class="grp-item" data-code="ph${p.i}">${phBody(p)}</div>`).join("") + phFoot() + `</div>`, popOpt())
+      .bindTooltip(`약국 ${ps.length}곳 · ` + ps.map(p => p.name).join(" · "));
+    m.items = ps;
+    phGrpCache.set(key, m);
+  }
+  ps.forEach(p => p.gmarker = m);
+  return m;
+}
 function phMarker(p){
   if (p.marker) return p.marker;
   p.marker = L.marker([p.lat, p.lng], {
@@ -505,17 +570,27 @@ function guide(){
   li.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { setPurpose(null); sidoSel.value = b.dataset.s; fillSgg(); apply(); });
   return li;
 }
+// 찾은 곳이 없으면 빈 화면 대신 알리고, 조건을 푸는 단추를 둔다(2026-12-28)
+function emptyRow(){
+  const li = document.createElement("li");
+  li.className = "empty";
+  li.innerHTML = `<b>찾은 곳이 없습니다</b><span>검색어를 줄이거나 지역·종류 조건을 풀어 보세요.` +
+    `${$("q").value.trim() && !pharmOn.checked ? " 약국은 「산재 지정약국 함께 보기」를 켜야 나옵니다." : ""}</span><button type="button" class="btn">필터 초기화</button>`;
+  li.querySelector("button").onclick = () => $("reset").click();
+  return li;
+}
 function renderMore(){
   list.querySelectorAll("li.more, li.sec, li.ofc, li.ph").forEach(li => { if (!li.classList.contains("pinned")) li.remove(); });
   const frag = document.createDocumentFragment();
   if (!shown && guideOn()) return list.appendChild(guide());
+  if (!hits.length && !ohit.length && !phit.length) return list.appendChild(emptyRow());
   hits.slice(shown, shown + LIST_STEP).forEach(c => frag.appendChild(c.li = row(c)));
   shown = Math.min(hits.length, shown + LIST_STEP);
   if (ohit.length) {
     // 소속기관은 의료기관 뒤에 별도 구역으로(섞지 않는다). 「더 보기」 전이라도 보이게 그린 목록 바로 아래에 둔다.
     const h = document.createElement("li");
     h.className = "sec";
-    h.textContent = `■ 공단 소속기관 ${ohit.length}곳 — 의료기관이 아닙니다`;
+    h.textContent = `■ 공단 소속기관 ${ohit.length}곳 — 의료기관이 아닙니다 · 가까운 지사와 담당 지사는 다를 수 있으니 「담당」을 확인하세요`;
     frag.appendChild(h);
     ohit.forEach(o => frag.appendChild(o.li = ofcRow(o)));
   }
@@ -538,22 +613,27 @@ function renderMore(){
   list.appendChild(frag);
 }
 function apply(fit = true){
-  const q = $("q").value.trim().split(/\s+/).map(norm).filter(Boolean);
+  const q = $("q").value.trim().split(/\s+/).map(norm).filter(Boolean).map(w => ({w, s: sidoWord(w)}));
+  const found = (x, text) => q.every(k => text.includes(k.w) || k.s?.includes(x.sido));
   const sido = sidoSel.value, sgg = sggSel.value;
   const kinds = new Set([...kindBox.querySelectorAll("input:checked")].map(i => +i.dataset.kind));
   const hk = new Set([...hKindBox.querySelectorAll("input:checked")].map(i => +i.dataset.hk));
   hits = H.filter(c => {
-    if ((sido && (c.sido || "기타") !== sido) || (sgg && (c.sgg || "(미상)") !== sgg) || !q.every(w => c.text.includes(w))) return false;
+    if ((sido && (c.sido || "기타") !== sido) || (sgg && (c.sgg || "(미상)") !== sgg) || !found(c, c.text)) return false;
     if (rehabOnly.checked && !c.rehab) return false;
     // 특진 기관은 특진 표시가 켜져 있으면 갈색 테두리 동그라미로, 꺼져 있으면 일반 지정의료기관 동그라미로 보인다
     c.asHear = c.hk >= 0 && hearOn.checked && hk.has(c.hk);
     return c.asHear || (!hearOnly.checked && c.desig && kinds.has(c.kind));
   });
   const okinds = new Set(OKINDS.filter(x => ofcKinds.querySelector(`[data-okind="${x.k}"]`).checked).flatMap(x => x.m));
+  // 고른 지역에 있거나 그 지역을 담당하는 지사(부천시 원미구 → 부천지사). 전에는 지사 주소만 봐서 대부분의 시군구에서 0곳이었다
+  const area = sido + "|" + sgg.split(" ")[0];
+  const inArea = o => !sido || (sgg ? o.cover.has(area) || (o.sido === sido && o.addr.includes(sgg))
+                                    : o.sido === sido || [...o.cover].some(x => x.startsWith(sido + "|")));
   // 소속기관은 꺼져 있어도 검색어가 있으면 찾아 보여 준다
-  ohit = !ofcOn.checked && !q.length ? [] : offices.filter(o => okinds.has(o.kind) && (!sido || o.sido === sido) &&
-    (!sgg || o.addr.includes(sgg)) && q.every(w => norm([o.name, o.addr, o.area].join("|")).includes(w)));
-  phit = !pharmOn.checked || !PH ? [] : PH.rows.filter(p => (!sido || p.sido === sido) && (!sgg || p.sgg === sgg) && q.every(w => p.text.includes(w)));
+  ohit = !ofcOn.checked && !q.length ? [] : offices.filter(o => okinds.has(o.kind) && inArea(o) &&
+    found(o, norm([o.name, o.addr.replace(JNGJ, o.sido), o.area].join("|"))));
+  phit = !pharmOn.checked || !PH ? [] : PH.rows.filter(p => (!sido || p.sido === sido) && (!sgg || p.sgg === sgg) && found(p, p.text));
   [...hits, ...ohit, ...phit].forEach(c => c.km = kmFrom(c));
   const order = sortBy === "dist" && origin
     ? (a, b) => (a.km ?? 1e9) - (b.km ?? 1e9)
@@ -575,7 +655,12 @@ function apply(fit = true){
   if (!merged) hcluster.addLayers(hmk);
   new Set(ohit.map(o => o.site)).forEach(st => ofcLayer.addLayer(st.marker));
   phLayer.clearLayers();
-  phLayer.addLayers(phit.filter(p => p.lat != null).map(phMarker));
+  const pat = new Map();
+  phit.forEach(p => {
+    p.gmarker = null;
+    if (p.lat != null) { const k = p.lat + "," + p.lng; pat.has(k) ? pat.get(k).push(p) : pat.set(k, [p]); }
+  });
+  phLayer.addLayers([...pat.values()].map(ps => ps.length === 1 ? phMarker(ps[0]) : phGroup(ps)));
   list.innerHTML = ""; shown = 0;
   renderMore();
   const nh = hits.filter(c => c.asHear).length;
@@ -650,7 +735,7 @@ pharmOn.addEventListener("change", async () => {
       const raw = await (phLoad ||= getJson("data/pharm.json"));
       const PF = raw.meta.fields;
       const rows = raw.rows.map(r => Object.fromEntries(PF.map((f, i) => [f, r[i]])));
-      rows.forEach(p => { p.isPh = true; p.text = norm([p.name, p.addr, p.tel, p.tel.replace(/-/g, ""), "약국"].join("|")); });
+      rows.forEach((p, i) => { p.isPh = true; p.i = i; p.text = norm([p.name, p.addr.replace(JNGJ, p.sido), p.tel, p.tel.replace(/-/g, ""), "약국"].join("|")); });
       PH = {meta: raw.meta, rows};
       $("pharmN").textContent = `${rows.length.toLocaleString()}곳`;
     } catch (err) {
@@ -659,7 +744,8 @@ pharmOn.addEventListener("change", async () => {
       return;
     }
   }
-  apply(false);
+  // 검색어가 있는데 약국에만 있으면 그 자리로 옮긴다. 병원·지사도 나온 화면은 그대로 둔다(보던 곳이 튀지 않게)
+  apply(pharmOn.checked && !!$("q").value.trim() && !hits.length && !ohit.length);
 });
 
 // ── 정렬 ───────────────────────────────────────────
@@ -746,17 +832,19 @@ $("orgForm").addEventListener("submit", async e => {
     if (o) setOrigin(o);
     else orgMsg(`'${q}'을(를) 찾지 못했습니다. 시·군·구를 붙이거나 도로명 주소로 다시 입력해 보세요.`);
   } catch (err) {
-    orgMsg(`주소 검색에 실패했습니다(${err.message}). 지도를 우클릭해 출발지를 정할 수 있습니다.`);
+    orgMsg(`주소 검색에 실패했습니다(${err.message}). ${pressMap()} 출발지를 정할 수 있습니다.`);
   }
 });
+// 지도에서 출발지를 정하는 법 — 휴대폰은 길게 누르기, PC 는 우클릭
+const pressMap = () => mobile.matches ? "지도를 길게 눌러" : "지도를 우클릭해";
 function locate(){
   if (!navigator.geolocation) return orgMsg("이 브라우저는 위치 확인을 지원하지 않습니다. 출발지 주소를 입력하세요.");
   orgMsg("현재 위치 확인 중…");
   const fail = t => { orgMsg(t); if (!mobile.matches) orgQ.focus(); };
   navigator.geolocation.getCurrentPosition(
     p => setOrigin({name: "내 위치", lat: p.coords.latitude, lng: p.coords.longitude}),
-    err => fail(err.code === 1 ? "위치 권한이 꺼져 있습니다. 출발지 주소를 입력하거나 지도를 길게 누르세요."
-                               : "현재 위치를 확인하지 못했습니다. 출발지 주소를 입력하거나 지도를 길게 누르세요."),
+    err => fail(err.code === 1 ? `위치 권한이 꺼져 있습니다. 출발지 주소를 입력하거나 ${pressMap()} 정하세요.`
+                               : `현재 위치를 확인하지 못했습니다. 출발지 주소를 입력하거나 ${pressMap()} 정하세요.`),
     {enableHighAccuracy: false, timeout: 10000, maximumAge: 60000});
 }
 $("gps").onclick = locate;
